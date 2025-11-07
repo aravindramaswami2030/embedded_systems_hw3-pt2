@@ -5,7 +5,7 @@ from geometry_msgs.msg import Pose, Vector3
 
 from shape_msgs.msg import SolidPrimitive
 
-from moveit_msgs.action import MoveGroup
+from moveit_msgs.action import MoveGroup, ExecuteTrajectory
 from moveit_msgs.msg import (
     BoundingVolume,
     Constraints,
@@ -15,6 +15,7 @@ from moveit_msgs.msg import (
     WorkspaceParameters,
     PositionConstraint,
     OrientationConstraint)
+from moveit_msgs.srv import GetCartesianPath
 
 from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
@@ -29,9 +30,18 @@ class MotionPlanner():
 
     def __init__(self, node: Node):
         self.node = node
-        self.plan_client = ActionClient(self.node, MoveGroup, 'move_action')
+        self.plan_client = ActionClient(self.node, MoveGroup, 'move_action',
+                                        callback_group=MutuallyExclusiveCallbackGroup())
+        self.cart_client = self.node.create_client(GetCartesianPath, '/compute_cartesian_path',
+                                                   callback_group=MutuallyExclusiveCallbackGroup())
+        self.execute_client = ActionClient(self.node, ExecuteTrajectory, 'execute_trajectory', 
+                                           callback_group=MutuallyExclusiveCallbackGroup())
         if not self.plan_client.wait_for_server(timeout_sec=10):
-            raise RuntimeException("move_action action server not ready")
+            raise RuntimeError('move_action action server not ready')
+        if not self.cart_client.wait_for_service(timeout_sec=10):
+            raise RuntimeError('compute cartesian path is not available after 10s')
+        if not self.execute_client.wait_for_server(timeout_sec=10):
+            raise RuntimeError('execute_trajectory server not available after 10s')
     
     # Methods to plan various paths
 
@@ -101,7 +111,7 @@ class MotionPlanner():
         if save:
             self.save_plan(motion_plan_request, 'path1')
         
-        return planned_path.result
+        return planned_path.result 
 
     async def plan_path_pose(self, goal_pose: Pose,
                              start_pose: Optional[Pose] = None,
@@ -202,8 +212,46 @@ class MotionPlanner():
         
         return planned_path.result
 
-    async def plan_cartesian_path(self, goal_pose, start_pose=None):
-        pass
+    async def plan_cartesian_path(self,
+                                  goal_pose: Pose,
+                                  start_pose: Optional[Pose] = None,
+                                  save: bool = True,
+                                  execute: bool = False):
+        #TODO: Implement calls to Robot State to get start pose
+        if start_pose is not None:
+            # use this start pose
+            pass
+        else:
+            # get current robot pose from Robot State
+            pass
+
+        waypoints = [start_pose, goal_pose]
+        request = GetCartesianPath.Request()
+        request.header.frame_id = 'base'
+        request.link_name = 'fer_hand_tcp'
+        request.waypoints = waypoints
+        request.max_step = 0.1
+        request.max_velocity_scaling_factor = 0.1
+        request.max_acceleration_scaling_factor = 0.1
+        request.group_name = 'fer_manipulator'
+        self.node.get_logger().info('Requesting Cartesian path')
+        response = await self.cart_client.call_async(request)
+        self.node.get_logger().info(f"Path computed: {response.fraction*100:.1f}% success")
+
+        if save:
+            pass
+            #TODO: Implement save functionality
+
+        if execute:
+            goal_handle = ExecuteTrajectory.Goal()
+            goal_handle.trajectory = response.solution
+            self.node.get_logger().info("Executing Cartesian path...")
+            goal_response = await self.execute_client.send_goal_async(goal_handle)
+            goal_result = await goal_response.get_result_async()
+            return goal_result.result
+        
+        return response
+
 
     async def plan_path_named_pose(self, start_pose, name_config):
         pass
@@ -222,6 +270,7 @@ class MotionPlanner():
     def inspect_plan(self, plan):
         pass
 
+# left this in here because it is useful when setting up actions
     async def move_action_callback(self, goal_handle):
         self.node.get_logger().info("Move Action Called. Goal Is")
         self.node.get_logger().info(f"{goal_handle.request}") # Do more to format this output nicely
