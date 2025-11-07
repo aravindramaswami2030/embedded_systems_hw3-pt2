@@ -3,8 +3,18 @@ from typing import Optional
 
 from geometry_msgs.msg import Pose, Vector3
 
+from shape_msgs.msg import SolidPrimitive
+
 from moveit_msgs.action import MoveGroup
-from moveit_msgs.msg import Constraints, JointConstraint, MotionPlanRequest, RobotState, WorkspaceParameters
+from moveit_msgs.msg import (
+    BoundingVolume,
+    Constraints,
+    JointConstraint,
+    MotionPlanRequest,
+    RobotState,
+    WorkspaceParameters,
+    PositionConstraint,
+    OrientationConstraint)
 
 from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
@@ -94,8 +104,103 @@ class MotionPlanner():
         return planned_path.result
 
     async def plan_path_pose(self, goal_pose: Pose,
-                             start_pose: Optional[Pose] = None):
-        pass
+                             start_pose: Optional[Pose] = None,
+                             save: bool = True,
+                             execute: bool = False):
+        
+        motion_plan_request = MotionPlanRequest()
+        # construct the workspace
+        motion_plan_request.workspace_parameters = WorkspaceParameters(
+            frame_id='base',
+            min_corner=Vector3(x=-1, y=-1, z=-1),
+            max_corner=Vector3(x=1, y=1, z=1)
+        )
+
+        # check whether pose has position/orientation
+
+        pos_supplied = (goal_pose.position.x == 0.0 and
+                        goal_pose.position.y == 0.0 and
+                        goal_pose.position.z == 0.0)
+        orientation_supplied = (goal_pose.orientation.x == 0.0 and
+                                goal_pose.orientation.y == 0.0 and
+                                goal_pose.orientation.z == 0.0 and
+                                goal_pose.orientation.w == 1.0)
+        constraint = Constraints()
+        constraint.name = ''
+        # set goal pose
+        if not pos_supplied:
+            pos_c = PositionConstraint()
+            pos_c.header.frame_id = 'base'
+            pos_c.link_name = 'fer_hand_tcp'
+            pos_c.target_point_offset = Vector3(x=0.0, y=0.0, z=0.0)
+            sphere = SolidPrimitive()
+            sphere.type = SolidPrimitive.SPHERE
+            sphere.dimensions = [0.01]
+            pos_c.constraint_region = BoundingVolume(
+                primitives=[sphere],
+                primitive_poses=[Pose(position=goal_pose.position)]
+            )
+            pos_c.weight = 1.0
+            constraint.position_constraints = [pos_c]
+        
+        if not orientation_supplied:
+            o_c = OrientationConstraint()
+            o_c.header.frame_id = 'base'
+            o_c.header.stamp = self.node.get_clock().now().to_msg()
+            o_c.link_name = 'fer_hand_tcp'
+            o_c.orientation = goal_pose.orientation
+            o_c.absolute_x_axis_tolerance = 0.01
+            o_c.absolute_y_axis_tolerance = 0.01
+            o_c.absolute_z_axis_tolerance = 0.01
+            constraint.orientation_constraints = [o_c]
+        motion_plan_request.goal_constraints = constraint
+
+        # set start pose
+        start_angles = []
+        joint_names = ['fer_joint1', 'fer_joint2', 'fer_joint3', 'fer_joint4',
+                       'fer_joint5', 'fer_joint6', 'fer_joint7']
+        if start_pose is not None:
+            # call Robot state inverse kinematics to get joint angles from this state
+            start_angles = []
+            pass
+        else:
+            # call robot state to get current joint angles
+            start_angles = []
+            pass
+
+        start_joint_state = JointState()
+        start_joint_state.header.stamp = self.node.get_clock().now().to_msg()
+        start_joint_state.header.frame_id = 'base'
+        start_joint_state.name = joint_names
+        start_joint_state.position = start_angles
+
+        plan_start = RobotState()
+        plan_start.joint_state = start_joint_state
+        motion_plan_request.start_state = plan_start
+
+        
+        # set optional planning parameters
+        motion_plan_request.pipeline_id = 'ompl'
+        motion_plan_request.planner_id = ''
+        motion_plan_request.group_name = 'fer_manipulator'
+        motion_plan_request.num_planning_attempts = 10
+        motion_plan_request.allowed_planning_time = 5.0
+        motion_plan_request.max_velocity_scaling_factor = 0.1
+        motion_plan_request.max_acceleration_scaling_factor = 0.1
+        # plan the path
+        goal_msg = MoveGroup.Goal()
+        goal_msg.request = motion_plan_request
+        goal_msg.planning_options.plan_only = not execute
+        plan_response = await self.plan_client.send_goal_async(goal_msg)
+        self.node.get_logger().info(f'Received response goal handle: Accepted \
+                                    ? {plan_response.accepted}')
+        self.node.get_logger().info('Awaiting the result')
+        planned_path = await plan_response.get_result_async()
+        # save the path
+        if save:
+            self.save_plan(motion_plan_request, 'path1')
+        
+        return planned_path.result
 
     async def plan_cartesian_path(self, goal_pose, start_pose=None):
         pass
