@@ -11,6 +11,7 @@ from moveit_msgs.msg import (
     Constraints,
     JointConstraint,
     MotionPlanRequest,
+    MotionPlanResponse,
     RobotState,
     WorkspaceParameters,
     PositionConstraint,
@@ -23,7 +24,9 @@ from rclpy.node import Node
 
 from sensor_msgs.msg import JointState
 
+import yaml
 
+from pathlib import Path
 
 class MotionPlanner():
     """Motion Planner class."""
@@ -48,7 +51,7 @@ class MotionPlanner():
     async def plan_path_joint(self,  goal_joint: dict[str, float],
                               start_joint: Optional[dict[str, float]] = None,
                               save: bool = True,
-                              execute: bool = False):
+                              execute: bool = False) -> MotionPlanResponse:
         
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
@@ -102,21 +105,21 @@ class MotionPlanner():
         goal_msg = MoveGroup.Goal()
         goal_msg.request = motion_plan_request
         goal_msg.planning_options.plan_only = not execute
-        plan_response = await self.plan_client.send_goal_async(goal_msg)
+        goal_handle = await self.plan_client.send_goal_async(goal_msg)
         self.node.get_logger().info(f'Received response goal handle: Accepted \
-                                    ? {plan_response.accepted}')
+                                    ? {goal_handle.accepted}')
         self.node.get_logger().info('Awaiting the result')
-        planned_path = await plan_response.get_result_async()
+        planned_path = await goal_handle.get_result_async()
         # save the path
         if save:
-            self.save_plan(motion_plan_request, 'path1')
+            self.save_plan(planned_path, 'path1')
         
         return planned_path.result 
 
     async def plan_path_pose(self, goal_pose: Pose,
                              start_pose: Optional[Pose] = None,
                              save: bool = True,
-                             execute: bool = False):
+                             execute: bool = False) -> MotionPlanResponse:
         
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
@@ -168,7 +171,8 @@ class MotionPlanner():
         # set start pose
         start_angles = []
         joint_names = ['fer_joint1', 'fer_joint2', 'fer_joint3', 'fer_joint4',
-                       'fer_joint5', 'fer_joint6', 'fer_joint7']
+                       'fer_joint5', 'fer_joint6', 'fer_joint7',
+                       'fer_finger_joint1', 'fer_finger_joint2']
         if start_pose is not None:
             # call Robot state inverse kinematics to get joint angles from this state
             start_angles = []
@@ -201,11 +205,11 @@ class MotionPlanner():
         goal_msg = MoveGroup.Goal()
         goal_msg.request = motion_plan_request
         goal_msg.planning_options.plan_only = not execute
-        plan_response = await self.plan_client.send_goal_async(goal_msg)
+        goal_handle = await self.plan_client.send_goal_async(goal_msg)
         self.node.get_logger().info(f'Received response goal handle: Accepted \
-                                    ? {plan_response.accepted}')
+                                    ? {goal_handle.accepted}')
         self.node.get_logger().info('Awaiting the result')
-        planned_path = await plan_response.get_result_async()
+        planned_path = await goal_handle.get_result_async()
         # save the path
         if save:
             self.save_plan(motion_plan_request, 'path1')
@@ -246,20 +250,56 @@ class MotionPlanner():
             goal_handle = ExecuteTrajectory.Goal()
             goal_handle.trajectory = response.solution
             self.node.get_logger().info("Executing Cartesian path...")
-            goal_response = await self.execute_client.send_goal_async(goal_handle)
-            goal_result = await goal_response.get_result_async()
+            goal_handle = await self.execute_client.send_goal_async(goal_handle)
+            goal_result = await goal_handle.get_result_async()
             return goal_result.result
         
         return response
 
+    async def plan_path_named_pose(self, start_pose: Pose,
+                                   configuration_path: str,
+                                   configuration_name: str, save: bool = True,
+                                   execute: bool = False):
+        with open(configuration_path, 'r') as f:
+            params = yaml.safe_load(f)
 
-    async def plan_path_named_pose(self, start_pose, name_config):
-        pass
+        if configuration_name not in params:
+            raise ValueError(f"Config '{configuration_name}' not found \
+                             in {configuration_path}")
+        
+        # determine if this is a joint based or pose based configuration
+        config_entry = params[configuration_name]
+        path_type = config_entry.get('type')
+
+        if path_type == 'joint':
+            goal_joint = config_entry['joints']
+            if start_pose is None:
+                start_joint = None
+            else:
+                # TODO: use Robot state IK to get these joint values
+                start_joint = None
+
+            plan_result = await self.plan_path_joint(goal_joint, start_joint,
+                                                     save, execute)
+
+        elif path_type == 'pose':
+            goal_pose = Pose()
+            goal_pose.position.x = config_entry['pose']['position']['x']
+            goal_pose.position.y = config_entry['pose']['position']['y']
+            goal_pose.position.z = config_entry['pose']['position']['z']
+            goal_pose.orientation.x = config_entry['pose']['orientation']['x']
+            goal_pose.orientation.y = config_entry['pose']['orientation']['y']
+            goal_pose.orientation.z = config_entry['pose']['orientation']['z']
+            goal_pose.orientation.w = config_entry['pose']['orientation']['w']
+
+            plan_result = await self.plan_path_pose(goal_pose, start_pose,
+                                                    save, execute)
+        
+        return plan_result
+
+    
 
     # Methods to save load, execute paths
-
-    async def execute_path(self, path):
-        pass
 
     def save_plan(self, path, file_name):
         pass
@@ -269,6 +309,47 @@ class MotionPlanner():
 
     def inspect_plan(self, plan):
         pass
+
+    def save_configuration(self, config_file: str, config_name: str,
+                           config_data: dict | Pose):
+        
+        config_path = Path(config_file)
+        # open the configuration file
+        if config_path.exists():
+            with open(config_path, 'r') as f:
+                all_configs = yaml.safe_load(f) or {}
+        else:
+            all_configs = {}
+        # extract configuration data
+        if isinstance(config_data, Pose):
+            configuration = {
+                'type': 'pose',
+                'pose': {
+                    'position': {
+                        'x': config_data.position.x,
+                        'y': config_data.position.y,
+                        'z': config_data.position.z
+                    },
+                    'orientation': {
+                        'x': config_data.orientation.x,
+                        'y': config_data.orientation.y,
+                        'z': config_data.orientation.z,
+                        'w': config_data.orientation.w
+                    }
+
+                }
+            }
+        else:
+            configuration = {
+                'type': 'joint',
+                'joints': config_data
+            }
+        
+        all_configs[config_name] = configuration
+        # write new data to the file
+        with open(config_path, 'w') as f:
+            yaml.safe_dump(all_configs, f)
+
 
 # left this in here because it is useful when setting up actions
     async def move_action_callback(self, goal_handle):
