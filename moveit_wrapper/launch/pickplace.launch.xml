@@ -1,6 +1,17 @@
 <launch>
-  <arg name="demo" default="true"/>
-  <include file="$(find-pkg-share franka_fer_moveit_config)/launch/demo.launch.py" if="$(var demo)"/>
-  <node pkg="rviz2" exec="rviz2" name="rviz2" unless="$(var demo)"/>
-  <node pkg="moveit_wrapper" exec="pick_node" name="pick_node"/>
+  <arg name="demo" default="true" description="If true, start the full Franka demo; if false, only start RViz and pick node" />
+
+  <include if="$(var demo)" file="$(find-pkg-share franka_fer_moveit_config)/launch/demo.launch.py">
+    <arg name="use_rviz" value="true"/>
+  </include>
+
+  <node if="$(not $(var demo))" pkg="rviz2" exec="rviz2" name="rviz2" output="screen"/>
+   
+
+  <node pkg="moveit_wrapper"
+        exec="pick_node"
+        name="pick_node"
+        output="screen">
+    <param name="config_file" value="$(find-pkg-share moveit_wrapper)/config/sample_config.yaml"/>
+  </node>
 </launch>

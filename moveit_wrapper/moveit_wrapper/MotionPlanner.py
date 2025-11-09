@@ -104,7 +104,7 @@ class MotionPlanner():
         # plan the path
         goal_msg = MoveGroup.Goal()
         goal_msg.request = motion_plan_request
-        goal_msg.planning_options.plan_only = False
+        goal_msg.planning_options.plan_only = not execute
         goal_handle = await self.plan_client.send_goal_async(goal_msg)
         self.node.get_logger().info(f'Received response goal handle: Accepted \
                                     ? {goal_handle.accepted}')
@@ -125,8 +125,8 @@ class MotionPlanner():
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
             frame_id='base',
-            min_corner=Vector3(x=-1, y=-1, z=-1),
-            max_corner=Vector3(x=1, y=1, z=1)
+            min_corner=Vector3(x=-1.0, y=-1.0, z=-1.0),
+            max_corner=Vector3(x=1.0, y=1.0, z=1.0)
         )
 
         # check whether pose has position/orientation
@@ -296,6 +296,15 @@ class MotionPlanner():
                                                     save, execute)
         
         return plan_result
+    
+    async def execute_trajectory(self, traj):
+        self.execute_client.wait_for_server()
+        goal = ExecuteTrajectory.Goal()
+        goal.trajectory = traj
+        goal_handle = await self.execute_client.send_goal_async(goal)
+        result = await goal_handle.get_result_async()
+        return result.result
+
 
     
 
