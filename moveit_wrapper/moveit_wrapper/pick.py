@@ -1,8 +1,8 @@
 import rclpy
 from rclpy.node import Node
 from example_interfaces.srv import Trigger
-from moveit_wrapper.MotionPlanner import MotionPlanner
 from pathlib import Path
+from moveit_wrapper.motion_planning_interface import Interface
 
 
 class Pick(Node):
@@ -14,8 +14,8 @@ class Pick(Node):
         self.config_path = self.get_parameter('config_file').get_parameter_value().string_value
         self.get_logger().info(f"Using configuration file: {self.config_path}")
 
-        # --- Initialize planner
-        self.planner = MotionPlanner(self)
+        # --- Initialize MoveIt interface (central access point)
+        self.interface = Interface(self)
         self.planned_result = None
 
         # --- Create services
@@ -47,7 +47,9 @@ class Pick(Node):
         }
 
         self.get_logger().info("Planning trajectory (no execution)...")
-        self.planned_result = await self.planner.plan_path_joint(
+
+        # Use interface instead of directly calling planner
+        self.planned_result = await self.interface.plan_path_joint(
             goal_joint, start_joint=start_joint, execute=False
         )
 
@@ -64,7 +66,7 @@ class Pick(Node):
             response.message = "No trajectory planned yet."
             return response
 
-        exec_result = await self.planner.execute_trajectory(
+        exec_result = await self.interface.execute_trajectory(
             self.planned_result.planned_trajectory
         )
         response.success = True
@@ -77,7 +79,7 @@ class Pick(Node):
                 f"Moving to home position using YAML: {self.config_path}, key: named_config_1"
             )
 
-            result = await self.planner.plan_path_named_pose(
+            result = await self.interface.plan_path_named_pose(
                 configuration_name='named_config_1',
                 configuration_path=self.config_path,
                 start_pose=None,
