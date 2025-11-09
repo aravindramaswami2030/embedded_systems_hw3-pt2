@@ -114,9 +114,6 @@ class MotionPlanner():
         goal_msg.request = motion_plan_request
         goal_msg.planning_options.plan_only = not execute
         goal_handle = await self.plan_client.send_goal_async(goal_msg)
-        self.node.get_logger().info(f'Received response goal handle: Accepted \
-                                    ? {goal_handle.accepted}')
-        self.node.get_logger().info('Awaiting the result')
         result = await goal_handle.get_result_async()
         # save the path
         if save and path_name is not None:
@@ -130,7 +127,7 @@ class MotionPlanner():
                              execute: bool = False,
                              path_name: Optional[str] = None
                              ) -> MotionPlanResponse:
-        
+
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
@@ -214,9 +211,6 @@ class MotionPlanner():
         goal_msg.request = motion_plan_request
         goal_msg.planning_options.plan_only = not execute
         goal_handle = await self.plan_client.send_goal_async(goal_msg)
-        self.node.get_logger().info(f'Received response goal handle: Accepted \
-                                    ? {goal_handle.accepted}')
-        self.node.get_logger().info('Awaiting the result')
         result = await goal_handle.get_result_async()
         # save the path
         if save and path_name is not None:
@@ -229,8 +223,9 @@ class MotionPlanner():
                                   start_pose: Optional[Pose] = None,
                                   save: bool = True,
                                   execute: bool = False,
-                                  path_name: Optional[str] = None):
-        #TODO: Implement calls to Robot State to get start pose
+                                  path_name: Optional[str] = None
+                                  ):
+        # TODO: Implement calls to Robot State to get start pose
         if start_pose is None:
             # get current robot pose from Robot State
             pass
@@ -245,9 +240,7 @@ class MotionPlanner():
         request.max_acceleration_scaling_factor = 0.1
         request.group_name = 'fer_manipulator'
         # get cartesian path
-        self.node.get_logger().info('Requesting Cartesian path')
         response = await self.cart_client.call_async(request)
-        self.node.get_logger().info(f"Path computed: {response.fraction*100:.1f}% success")
 
         if save and path_name is not None:
             self.save_plan(response, path_name)
@@ -255,7 +248,6 @@ class MotionPlanner():
         if execute:
             goal_handle = ExecuteTrajectory.Goal()
             goal_handle.trajectory = response.solution
-            self.node.get_logger().info("Executing Cartesian path...")
             goal_handle = await self.execute_client.send_goal_async(goal_handle)
             result = await goal_handle.get_result_async()
             return result.result    
@@ -264,7 +256,7 @@ class MotionPlanner():
     async def plan_path_named_pose(self, start_pose: Pose,
                                    configuration_path: str,
                                    configuration_name: str, save: bool = True,
-                                   execute: bool = False):
+                                   execute: bool = False) -> MotionPlanResponse:
         with open(configuration_path, 'r') as f:
             params = yaml.safe_load(f)
 
