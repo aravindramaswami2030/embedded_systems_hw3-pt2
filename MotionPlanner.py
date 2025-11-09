@@ -35,13 +35,13 @@ class MotionPlanner():
 
     def __init__(self, node: Node):
         self.node = node
-        self.plan_client = ActionClient(self.node, MoveGroup, 'move_action',
+        self.plan_client = ActionClient(self.node, MoveGroup, '/move_action',
                                         callback_group=MutuallyExclusiveCallbackGroup())
         self.cart_client = self.node.create_client(GetCartesianPath,
                                                    '/compute_cartesian_path',
                                                    callback_group=MutuallyExclusiveCallbackGroup())
         self.execute_client = ActionClient(self.node, ExecuteTrajectory,
-                                           'execute_trajectory',
+                                           '/execute_trajectory',
                                            callback_group=MutuallyExclusiveCallbackGroup())
         if not self.plan_client.wait_for_server(timeout_sec=10):
             raise RuntimeError('move_action action server not ready')
@@ -65,8 +65,8 @@ class MotionPlanner():
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
             frame_id='base',
-            min_corner=Vector3(x=-1, y=-1, z=-1),
-            max_corner=Vector3(x=1, y=1, z=1)
+            min_corner=Vector3(x=-1.0, y=-1.0, z=-1.0),
+            max_corner=Vector3(x=1.0, y=1.0, z=1.0)
         )
         # set start joint states
         if start_joint is not None:
@@ -121,7 +121,7 @@ class MotionPlanner():
         # save the path
         if save and path_name is not None:
             self.save_plan(result.result, path_name)
-        
+
         return result.result
 
     async def plan_path_pose(self, goal_pose: Pose,
@@ -135,8 +135,8 @@ class MotionPlanner():
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
             frame_id='base',
-            min_corner=Vector3(x=-1, y=-1, z=-1),
-            max_corner=Vector3(x=1, y=1, z=1)
+            min_corner=Vector3(x=-1.0, y=-1.0, z=-1.0),
+            max_corner=Vector3(x=1.0, y=1.0, z=1.0)
         )
 
         # check whether pose has position/orientation
@@ -176,7 +176,7 @@ class MotionPlanner():
             o_c.absolute_y_axis_tolerance = 0.01
             o_c.absolute_z_axis_tolerance = 0.01
             constraint.orientation_constraints = [o_c]
-        motion_plan_request.goal_constraints = constraint
+        motion_plan_request.goal_constraints = [constraint]
 
         # set start pose
         start_angles = []
@@ -306,7 +306,7 @@ class MotionPlanner():
 
     def save_plan(self, plan_request: MotionPlanResponse |
                   GetCartesianPath_Response, file_name: str):
-        file_path = Path(file_name) / Path('pkl')
+        file_path = Path(f"{file_name}.pkl")
         with open(file_path, 'wb') as file:
             pickle.dump(plan_request, file)
 
