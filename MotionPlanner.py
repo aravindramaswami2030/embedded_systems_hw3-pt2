@@ -1,22 +1,23 @@
 """Motion Planner Class."""
+import pickle
+from pathlib import Path
 from typing import Optional
 
 from geometry_msgs.msg import Pose, Vector3
 
-from shape_msgs.msg import SolidPrimitive
-
-from moveit_msgs.action import MoveGroup, ExecuteTrajectory
+from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
     BoundingVolume,
     Constraints,
     JointConstraint,
     MotionPlanRequest,
     MotionPlanResponse,
-    RobotState,
-    WorkspaceParameters,
+    OrientationConstraint,
     PositionConstraint,
-    OrientationConstraint)
-from moveit_msgs.srv import GetCartesianPath
+    RobotState,
+    WorkspaceParameters
+    )
+from moveit_msgs.srv import GetCartesianPath, GetCartesianPath_Response
 
 from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
@@ -24,9 +25,10 @@ from rclpy.node import Node
 
 from sensor_msgs.msg import JointState
 
+from shape_msgs.msg import SolidPrimitive
+
 import yaml
 
-from pathlib import Path
 
 class MotionPlanner():
     """Motion Planner class."""
@@ -35,24 +37,30 @@ class MotionPlanner():
         self.node = node
         self.plan_client = ActionClient(self.node, MoveGroup, 'move_action',
                                         callback_group=MutuallyExclusiveCallbackGroup())
-        self.cart_client = self.node.create_client(GetCartesianPath, '/compute_cartesian_path',
+        self.cart_client = self.node.create_client(GetCartesianPath,
+                                                   '/compute_cartesian_path',
                                                    callback_group=MutuallyExclusiveCallbackGroup())
-        self.execute_client = ActionClient(self.node, ExecuteTrajectory, 'execute_trajectory', 
+        self.execute_client = ActionClient(self.node, ExecuteTrajectory,
+                                           'execute_trajectory',
                                            callback_group=MutuallyExclusiveCallbackGroup())
         if not self.plan_client.wait_for_server(timeout_sec=10):
             raise RuntimeError('move_action action server not ready')
         if not self.cart_client.wait_for_service(timeout_sec=10):
-            raise RuntimeError('compute cartesian path is not available after 10s')
+            raise RuntimeError('compute cartesian path is not available '
+                               'after 10s')
         if not self.execute_client.wait_for_server(timeout_sec=10):
-            raise RuntimeError('execute_trajectory server not available after 10s')
-    
+            raise RuntimeError('execute_trajectory server not available '
+                               'after 10s')
+
     # Methods to plan various paths
 
     async def plan_path_joint(self,  goal_joint: dict[str, float],
                               start_joint: Optional[dict[str, float]] = None,
                               save: bool = True,
-                              execute: bool = False) -> MotionPlanResponse:
-        
+                              execute: bool = False,
+                              path_name: Optional[str] = None
+                              ) -> MotionPlanResponse:
+
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
@@ -109,17 +117,19 @@ class MotionPlanner():
         self.node.get_logger().info(f'Received response goal handle: Accepted \
                                     ? {goal_handle.accepted}')
         self.node.get_logger().info('Awaiting the result')
-        planned_path = await goal_handle.get_result_async()
+        result = await goal_handle.get_result_async()
         # save the path
-        if save:
-            self.save_plan(planned_path, 'path1')
+        if save and path_name is not None:
+            self.save_plan(result.result, path_name)
         
-        return planned_path.result 
+        return result.result
 
     async def plan_path_pose(self, goal_pose: Pose,
                              start_pose: Optional[Pose] = None,
                              save: bool = True,
-                             execute: bool = False) -> MotionPlanResponse:
+                             execute: bool = False,
+                             path_name: Optional[str] = None
+                             ) -> MotionPlanResponse:
         
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
@@ -155,7 +165,7 @@ class MotionPlanner():
             )
             pos_c.weight = 1.0
             constraint.position_constraints = [pos_c]
-        
+
         if not orientation_supplied:
             o_c = OrientationConstraint()
             o_c.header.frame_id = 'base'
@@ -191,8 +201,6 @@ class MotionPlanner():
         plan_start = RobotState()
         plan_start.joint_state = start_joint_state
         motion_plan_request.start_state = plan_start
-
-        
         # set optional planning parameters
         motion_plan_request.pipeline_id = 'ompl'
         motion_plan_request.planner_id = ''
@@ -209,26 +217,24 @@ class MotionPlanner():
         self.node.get_logger().info(f'Received response goal handle: Accepted \
                                     ? {goal_handle.accepted}')
         self.node.get_logger().info('Awaiting the result')
-        planned_path = await goal_handle.get_result_async()
+        result = await goal_handle.get_result_async()
         # save the path
-        if save:
-            self.save_plan(motion_plan_request, 'path1')
-        
-        return planned_path.result
+        if save and path_name is not None:
+            self.save_plan(result.result, path_name)
+
+        return result.result
 
     async def plan_cartesian_path(self,
                                   goal_pose: Pose,
                                   start_pose: Optional[Pose] = None,
                                   save: bool = True,
-                                  execute: bool = False):
+                                  execute: bool = False,
+                                  path_name: Optional[str] = None):
         #TODO: Implement calls to Robot State to get start pose
-        if start_pose is not None:
-            # use this start pose
-            pass
-        else:
+        if start_pose is None:
             # get current robot pose from Robot State
             pass
-
+        # construct request to the service
         waypoints = [start_pose, goal_pose]
         request = GetCartesianPath.Request()
         request.header.frame_id = 'base'
@@ -238,22 +244,21 @@ class MotionPlanner():
         request.max_velocity_scaling_factor = 0.1
         request.max_acceleration_scaling_factor = 0.1
         request.group_name = 'fer_manipulator'
+        # get cartesian path
         self.node.get_logger().info('Requesting Cartesian path')
         response = await self.cart_client.call_async(request)
         self.node.get_logger().info(f"Path computed: {response.fraction*100:.1f}% success")
 
-        if save:
-            pass
-            #TODO: Implement save functionality
+        if save and path_name is not None:
+            self.save_plan(response, path_name)
 
         if execute:
             goal_handle = ExecuteTrajectory.Goal()
             goal_handle.trajectory = response.solution
             self.node.get_logger().info("Executing Cartesian path...")
             goal_handle = await self.execute_client.send_goal_async(goal_handle)
-            goal_result = await goal_handle.get_result_async()
-            return goal_result.result
-        
+            result = await goal_handle.get_result_async()
+            return result.result    
         return response
 
     async def plan_path_named_pose(self, start_pose: Pose,
@@ -266,7 +271,7 @@ class MotionPlanner():
         if configuration_name not in params:
             raise ValueError(f"Config '{configuration_name}' not found \
                              in {configuration_path}")
-        
+
         # determine if this is a joint based or pose based configuration
         config_entry = params[configuration_name]
         path_type = config_entry.get('type')
@@ -294,25 +299,36 @@ class MotionPlanner():
 
             plan_result = await self.plan_path_pose(goal_pose, start_pose,
                                                     save, execute)
-        
+
         return plan_result
 
-    
+    # Methods to save and inspect a plan
 
-    # Methods to save load, execute paths
+    def save_plan(self, plan_request: MotionPlanResponse |
+                  GetCartesianPath_Response, file_name: str):
+        file_path = Path(file_name) / Path('pkl')
+        with open(file_path, 'wb') as file:
+            pickle.dump(plan_request, file)
 
-    def save_plan(self, path, file_name):
-        pass
+    def inspect_plan(self, file_name: str):
+        # load pickle file containing the plan
+        with open(file_name, 'rb') as f:
+            plan = pickle.load(f)
+        # print out the results to a log
+        if isinstance(plan, MotionPlanResponse):
+            self.node.get_logger().info(f'Error code: {plan.error_code}')
+            self.node.get_logger().info(f'Start state: {plan.trajectory_start}')
+            self.node.get_logger().info(f'Planned trajectory: {plan.trajectory}')
+        elif isinstance(plan, GetCartesianPath_Response):
+            self.node.get_logger().info(f'fraction: {plan.fraction}')
+            self.node.get_logger().info(f'start_state: {plan.start_state}')
+            self.node.get_logger().info(f'trajectory: {plan.solution}')
+            self.node.get_logger().info(f'errror code: {plan.error_code}')
 
-    def load_plan(self, file_name):
-        pass
-
-    def inspect_plan(self, plan):
-        pass
 
     def save_configuration(self, config_file: str, config_name: str,
                            config_data: dict | Pose):
-        
+
         config_path = Path(config_file)
         # open the configuration file
         if config_path.exists():
@@ -344,25 +360,8 @@ class MotionPlanner():
                 'type': 'joint',
                 'joints': config_data
             }
-        
+
         all_configs[config_name] = configuration
         # write new data to the file
         with open(config_path, 'w') as f:
             yaml.safe_dump(all_configs, f)
-
-
-# left this in here because it is useful when setting up actions
-    async def move_action_callback(self, goal_handle):
-        self.node.get_logger().info("Move Action Called. Goal Is")
-        self.node.get_logger().info(f"{goal_handle.request}") # Do more to format this output nicely
-        self.node.get_logger().info(f"--- End of request dump.----\n")
-        self.node.get_logger().info("Forwarding the action to the move_group action server")
-        response_goal_handle = await self._client.send_goal_async(
-            goal_handle.request) 
-        self.node.get_logger().info(f"Received response goal handle: Accepted? {response_goal_handle.accepted}")
-        self.node.get_logger().info("Awaiting the result")
-        response = await response_goal_handle.get_result_async()
-        self.node.get_logger().info(f"Received the result: {response}")  # Do more formatting
-        goal_handle.succeed()
-        self.node.get_logger().info("Interception successful, returning the result")
-        return response.result
