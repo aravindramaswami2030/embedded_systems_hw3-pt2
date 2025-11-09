@@ -1,0 +1,6 @@
+<launch>
+  <arg name="demo" default="true"/>
+  <include file="$(find-pkg-share franka_fer_moveit_config)/launch/demo.launch.py" if="$(var demo)"/>
+  <node pkg="rviz2" exec="rviz2" name="rviz2" unless="$(var demo)"/>
+  <node pkg="moveit_wrapper" exec="pick_node" name="pick_node"/>
+</launch>
