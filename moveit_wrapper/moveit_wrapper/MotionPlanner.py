@@ -3,8 +3,6 @@ import pickle
 from pathlib import Path
 from typing import Optional
 
-from moveit_wrapper.robot_state import RobotState as frRobotState
-
 from geometry_msgs.msg import Pose, PoseStamped, Vector3
 
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
@@ -17,9 +15,13 @@ from moveit_msgs.msg import (
     OrientationConstraint,
     PositionConstraint,
     RobotState,
-    WorkspaceParameters
+    WorkspaceParameters,
+    RobotTrajectory,
+    MoveItErrorCodes
     )
 from moveit_msgs.srv import GetCartesianPath, GetCartesianPath_Response
+
+from moveit_wrapper.robot_state import RobotState as frRobotState
 
 from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
@@ -29,24 +31,7 @@ from sensor_msgs.msg import JointState
 
 from shape_msgs.msg import SolidPrimitive
 
-from moveit_msgs.action import ExecuteTrajectory
-
-class MotionPlanner:
-    ...
-    async def execute_trajectory(self, trajectory):
-        """
-        Execute a given planned trajectory.
-        """
-        goal_msg = ExecuteTrajectory.Goal()
-        goal_msg.trajectory = trajectory
-
-        goal_handle = await self.execute_client.send_goal_async(goal_msg)
-        result = await goal_handle.get_result_async()
-        return result.result
-
-
 import yaml
-
 
 class MotionPlanner():
     """Motion Planner class."""
@@ -73,10 +58,25 @@ class MotionPlanner():
 
     async def _get_start_state_from_pose(self, start_pose: Pose
                                          ) -> RobotState | None:
-        """
-        Compute a RobotState from a given start pose.
-        """
+        """Get joint angles from pose.
 
+        This method updates generates a RobotState message
+        from the end effector pose using inverse kinematics.
+        Returns RobotState message if inverse kinematics are
+        successfull. If Ik fails, None is returned.
+
+        Parameters
+        ----------
+        start_pose : geometry_msgs/msg/Pose
+            End effector pose of the robot.
+
+        Returns
+        -------
+        moveit_msgs/msg/RobotState
+            RobotState representing end effector Pose
+        None
+            None type object
+        """
         # Construct stamped pose for IK computation
         start_pose_stamped = PoseStamped()
         start_pose_stamped.pose = start_pose
@@ -109,7 +109,49 @@ class MotionPlanner():
                               path_name: Optional[str] = None,
                               group_name: str = 'fer_manipulator'
                               ) -> MotionPlanResponse:
+        """
+        Plan a robot path in joint space from a start configuration to a \
+        goal configuration.
 
+        This asynchronous method calculates a joint-space path for the
+        specified robot arm group. If a start configuration is not provided,
+        the robot's current joint positions are used as the starting point.
+        The user can also specify if they want to execute the path or
+        save the path. If the path fails to plan or fails to execute,
+        None is returned. 
+
+        Parameters
+        ----------
+        goal_joint : dict[str, float]
+            A dictionary where keys are joint names (str) and values are
+            target joint angles (float) in radians.
+        start_joint : Optional[dict[str, float]], optional
+            A dictionary of start joint names and angles. If `None` (default),
+            the robot's current joint state is used as the start.
+        save : bool, optional
+            If `True` (default), the planned path is saved internally for
+            later use or execution.
+        execute : bool, optional
+            If `True` (default is `False`), the generated path is executed
+            by the robot immediately after a successful plan is found.
+        path_name : Optional[str], optional
+            A name to assign to the saved path. If `None` (default), no
+            file will be saved, regardless of what save is set too. 
+        group_name : str, optional
+            The name of the move group or robot arm to use for planning
+            (default is 'fer_manipulator').
+
+        Returns
+        -------
+        MotionPlanResponse | None
+            An object containing the results of the motion plan request,
+            including success status, plan details, and trajectory points
+            if a valid plan is found, otherwise `None`.
+        Notes
+        -----
+        A None type object typically means the required goal space is
+        unreachable.
+        """
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
@@ -177,7 +219,43 @@ class MotionPlanner():
                              path_name: Optional[str] = None,
                              group_name: str = 'fer_manipulator'
                              ) -> MotionPlanResponse | None:
+        """
+        Plan a robot path in Cartesian (pose) space from a start pose \
+        to a goal pose.
 
+        This asynchronous method calculates a Cartesian path for the specified
+        robot arm group. If a start pose is not provided, the robot's
+        current end-effector pose is used as the starting point. The user
+        has the option to execute the path or save the path.
+
+        Parameters
+        ----------
+        goal_pose : geometry_msgs/msg/Pose
+            The target end-effector pose. Specifying only position will
+            constrain the solver on position, but not orientation. Similar
+            for orientation.
+        start_pose : Optional[geometry_msgs/Pose], optional
+            The starting end-effector pose. If `None` (default), the robot's
+            current end-effector pose is used as the start. Note, IK will
+            be used to determine the starting joint state.
+        save : bool, optional
+            If `True` (default), the planned path is saved internally.
+        execute : bool, optional
+            If `True` (default is `False`), the generated path is executed by
+            the robot immediately after a successful plan is found.
+        path_name : Optional[str], optional
+            A name to assign to the saved path. If None, no path will be
+            saved regardless of save parameter value.
+        group_name : str, optional
+            The name of the move group or robot arm to use for planning
+            (default is 'fer_manipulator').
+
+        Returns
+        -------
+        MotionPlanResponse | None
+            An object containing the results of the motion plan request
+            if a valid plan is found, otherwise `None`.
+        """
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
         motion_plan_request.workspace_parameters = WorkspaceParameters(
@@ -262,7 +340,38 @@ class MotionPlanner():
                                   path_name: Optional[str] = None,
                                   group_name: str = 'fer_manipulator'
                                   ):
+        """
+        Plan a Cartesian path to a target pose.
 
+        This asynchronous method computes a direct, straight-line movement path
+        for the end-effector from a start pose to a goal pose while attempting
+        to adhere strictly to the Cartesian space path. The user can optionally
+        specify if they want to execute or save the path.
+
+        Parameters
+        ----------
+        goal_pose : geometry_msgs/msg/Pose
+            The target end-effector pose.
+        start_pose : Optional[geometry_msgs/msg/Pose], optional
+            The starting end-effector pose. If `None` (default), the robot's
+            current end-effector pose is used as the start.
+        save : bool, optional
+            If `True` (default), the planned path is saved internally.
+        execute : bool, optional
+            If `True` (default is `False`), the generated path is executed by
+            the robot immediately after a successful plan is found.
+        path_name : Optional[str], optional
+            A name to assign to the saved path. If no path is specified, 
+            no file will be saved. 
+        group_name : str, optional
+            The name of the move group or robot arm to use for planning
+            (default is 'fer_manipulator').
+
+        Returns
+        -------
+        float | None
+            Fill this in later
+        """
         if start_pose is None:
             start_pose_stamped = await self.fr_robot_state.end_effector_pose()
             start_pose = start_pose_stamped.pose
@@ -286,7 +395,8 @@ class MotionPlanner():
         if execute:
             goal_handle = ExecuteTrajectory.Goal()
             goal_handle.trajectory = response.solution
-            goal_handle = await self.execute_client.send_goal_async(goal_handle)
+            goal_handle = await self.execute_client.send_goal_async(
+                goal_handle)
             result = await goal_handle.get_result_async()
             return result.result    
         return response
@@ -296,6 +406,37 @@ class MotionPlanner():
                                    configuration_name: str, save: bool = True,
                                    execute: bool = False
                                    ) -> MotionPlanResponse | None:
+        """
+        Plan a robot path in from a start pose to a specified configuration.
+
+        This asynchronous method plans a path from a start pose to named
+        pose specified in a yaml file. The pose in the yaml file can either
+        be a dictionary of joint angles or a dictionary specifying the pose.
+        The user can also save or execute the path.
+
+        Parameters
+        ----------
+        start_pose : geometry_msgs/msg/Pose
+            The start end effector pose. If 'None' is passed, the
+            robot's starting pose will be used.
+        configuration_path : str
+            Path to the yaml file. This file must exist, or an error
+            will be thrown.
+        configuration_name : str
+            The name of the specific configuration within the file
+            you have specified. 
+        save : bool, optional
+            If `True` (default), the planned path is saved internally.
+        execute : bool, optional
+            If `True` (default is `False`), the generated path is executed by
+            the robot immediately after a successful plan is found.
+
+        Returns
+        -------
+        MotionPlanResponse | None
+            An object containing the results of the motion plan request
+            if a valid plan is found, otherwise `None`.
+        """
         with open(configuration_path, 'r') as f:
             params = yaml.safe_load(f)
 
@@ -340,6 +481,24 @@ class MotionPlanner():
     
     async def set_gripper(self, gripper_state: str,
                           ) -> MotionPlanResponse:
+        """
+        Command the gripper to either open or close
+
+        This asynchronous method sends a command to either open
+        or close the gripper.
+
+        Parameters
+        ----------
+        gripper_state : str
+            The desired state for the gripper. Currently, only
+            'open' or 'close' are supported.
+
+        Returns
+        -------
+        MotionPlanResponse
+            An object detailing the result of the gripper movement command,
+            including whether the action was successful.
+        """
 
         while self.fr_robot_state.current_joint_state is None:
             pass
@@ -365,12 +524,50 @@ class MotionPlanner():
     # Methods to save and inspect a plan
 
     def save_plan(self, plan_request: MotionPlanResponse |
-                  GetCartesianPath_Response, file_name: str):
-        file_path = Path(f"{file_name}.pkl")
+                  GetCartesianPath_Response, file_name: str
+                  ) -> None:
+        """
+        Save a generated motion plan or Cartesian path response to a file.
+
+        Parameters
+        ----------
+        plan_request : MotionPlanResponse | GetCartesianPath_Response
+            The object containing the planned trajectory and response data
+            returned from a planning service call.
+        file_name : str
+            The name of the file where the plan should be saved. Do not
+            specify any extensions, as the file will be saved as a .pkl file.
+
+        Returns
+        -------
+        None
+            This function saves the file as a side effect and does not
+            return anything.
+        """
+        file_path = Path(f'{file_name}.pkl')
         with open(file_path, 'wb') as file:
             pickle.dump(plan_request, file)
 
-    def inspect_plan(self, file_name: str):
+    def inspect_plan(self, file_name: str) -> None:
+        """
+        Load and logs details about a previously saved motion plan from a \
+        file.
+
+        This function reads a serialized motion plan file and logs
+        the output to the node associated with this function.
+
+        Parameters
+        ----------
+        file_name : str
+            The name or path of the file containing the saved motion plan. This
+            must be a .pkl file.
+
+        Returns
+        -------
+        None
+            This function performs an inspection/print operation as a side
+            effect and does not return a value.
+        """
         # load pickle file containing the plan
         with open(file_name, 'rb') as f:
             plan = pickle.load(f)
@@ -386,8 +583,32 @@ class MotionPlanner():
             self.node.get_logger().info(f'errror code: {plan.error_code}')
 
     def save_configuration(self, config_file: str, config_name: str,
-                           config_data: dict | Pose):
+                           config_data: dict | Pose
+                           ) -> None:
+        """
+        Save a specific robot configuration (joint dict or pose) to a \
+        configuration file.
 
+        This function updates or adds a named configuration entry within a
+        specified configuration file (YAML) with the provided configuration
+        data.
+
+        Parameters
+        ----------
+        config_file : str
+            The path to the configuration file where the data will be saved.
+        config_name : str
+            A unique identifier (name) for the configuration being saved.
+        config_data : dict | geometry_msgs/msg/Pose
+            The actual configuration data, which can be a dictionary of
+            joint names/values or a single Pose object.
+
+        Returns
+        -------
+        None
+            This function saves the data as a side effect and does
+            not return anything.
+        """
         config_path = Path(config_file)
         # open the configuration file
         if config_path.exists():
@@ -425,11 +646,25 @@ class MotionPlanner():
         with open(config_path, 'w') as f:
             yaml.safe_dump(all_configs, f)
 
+    async def execute_trajectory(self, traj: RobotTrajectory
+                                 ) -> MoveItErrorCodes:
+        """
+        Execute a given robot trajectory.
 
-    async def execute_trajectory(self, traj):
-            self.execute_client.wait_for_server()
-            goal = ExecuteTrajectory.Goal()
-            goal.trajectory = traj
-            goal_handle = await self.execute_client.send_goal_async(goal)
-            result = await goal_handle.get_result_async()
-            return result.result
+        Parameters
+        ----------
+        traj : RobotTrajectory
+            The trajectory object containing the sequence of joint waypoints
+            and time parameters to be executed by the robot.
+
+        Returns
+        -------
+        MoveItErrorCodes
+            Error code representing state of the execution. 
+        """
+        self.execute_client.wait_for_server()
+        goal = ExecuteTrajectory.Goal()
+        goal.trajectory = traj
+        goal_handle = await self.execute_client.send_goal_async(goal)
+        result = await goal_handle.get_result_async()
+        return result.result

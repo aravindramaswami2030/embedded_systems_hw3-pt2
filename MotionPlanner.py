@@ -37,11 +37,9 @@ class MotionPlanner():
         self.node = node
         self.plan_client = ActionClient(self.node, MoveGroup, '/move_action',
                                         callback_group=MutuallyExclusiveCallbackGroup())
-        self.cart_client = self.node.create_client(GetCartesianPath,
-                                                   '/compute_cartesian_path',
+        self.cart_client = self.node.create_client(GetCartesianPath, '/compute_cartesian_path',
                                                    callback_group=MutuallyExclusiveCallbackGroup())
-        self.execute_client = ActionClient(self.node, ExecuteTrajectory,
-                                           '/execute_trajectory',
+        self.execute_client = ActionClient(self.node, ExecuteTrajectory, '/execute_trajectory',
                                            callback_group=MutuallyExclusiveCallbackGroup())
         if not self.plan_client.wait_for_server(timeout_sec=10):
             raise RuntimeError('move_action action server not ready')
@@ -78,7 +76,9 @@ class MotionPlanner():
                 joint_vals.append(joint_val)
             # construct joint states
             start_joint_state = JointState()
-            start_joint_state.header.stamp = self.node.get_clock().now().to_msg()
+            start_joint_state.header.stamp = (self.node.get_clock()
+                                              .now().
+                                              to_msg())
             start_joint_state.header.frame_id = 'base'
             start_joint_state.name = joint_names
             start_joint_state.position = joint_vals
@@ -248,7 +248,8 @@ class MotionPlanner():
         if execute:
             goal_handle = ExecuteTrajectory.Goal()
             goal_handle.trajectory = response.solution
-            goal_handle = await self.execute_client.send_goal_async(goal_handle)
+            goal_handle = await self.execute_client.send_goal_async(
+                goal_handle)
             result = await goal_handle.get_result_async()
             return result.result    
         return response
@@ -256,7 +257,8 @@ class MotionPlanner():
     async def plan_path_named_pose(self, start_pose: Pose,
                                    configuration_path: str,
                                    configuration_name: str, save: bool = True,
-                                   execute: bool = False) -> MotionPlanResponse:
+                                   execute: bool = False
+                                   ) -> MotionPlanResponse:
         with open(configuration_path, 'r') as f:
             params = yaml.safe_load(f)
 
@@ -273,7 +275,6 @@ class MotionPlanner():
             if start_pose is None:
                 start_joint = None
             else:
-                # TODO: use Robot state IK to get these joint values
                 start_joint = None
 
             plan_result = await self.plan_path_joint(goal_joint, start_joint,
