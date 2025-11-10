@@ -4,6 +4,7 @@ from example_interfaces.srv import Trigger
 from geometry_msgs.msg import Pose
 from pathlib import Path
 from moveit_wrapper.motion_planning_interface import Interface
+from moveit_wrapper.planning_scene import PlanningScene
 
 
 class Test(Node):
@@ -14,6 +15,10 @@ class Test(Node):
         self.declare_parameter('config_file', str(Path.home() / 'sample_config.yaml'))
         self.config_path = self.get_parameter('config_file').get_parameter_value().string_value
         self.get_logger().info(f"Using configuration file: {self.config_path}")
+
+        self.declare_parameter('scene_file', str(Path.home() / 'myscene.yaml'))
+        self.scene_path = self.get_parameter('scene_file').get_parameter_value().string_value
+        self.get_logger().info(f"Using scene file: {self.scene_path}")
 
         # --- Initialize MoveIt interface (planner + scene + gripper)
         self.interface = Interface(self)
@@ -26,6 +31,9 @@ class Test(Node):
         self.create_service(Trigger, 'close_gripper', self.close_gripper_callback)
         self.create_service(Trigger, 'plan_pose', self.plan_pose_callback)
         self.create_service(Trigger, 'plan_cartesian', self.plan_cartesian_callback)
+        self.create_service(Trigger, 'plan_scene', self.plan_scene_callback)
+        self.create_service(Trigger, 'attach_object', self.attach_callback)
+        self.create_service(Trigger, 'detach_object', self.detach_callback)
 
         # --- Plan once on startup (no execution)
         self.timer = self.create_timer(3.0, self.plan_once)
@@ -172,7 +180,43 @@ class Test(Node):
         response.success = True
         response.message = f"Gripper closed, error code: {result.error_code.val}"
         return response
+    
+    def plan_scene_callback(self, request, response):
+        try:
+            self.scene = PlanningScene(self)
+            self.get_logger().info("Loading planning scene from YAML...")
+            self.scene.load_planning_scene(self.scene_path)
+            response.success = True
+            response.message = "Planning scene loaded successfully."
+        except Exception as e:
+            self.get_logger().error(f"Failed to load file: {e}")
+            response.success = False
+            response.message = f"Error: {e}"
+        return response
 
+    def attach_callback(self, request, response):
+        try:
+            self.get_logger().info("Attaching object 'object' to the robot...")
+            self.scene.attach_object('object')
+            response.success = True
+            response.message = "Object 'object' attached successfully."
+        except Exception as e:
+            self.get_logger().error(f"Failed to attach object: {e}")
+            response.success = False
+            response.message = f"Error: {e}"
+        return response
+
+    def detach_callback(self, request, response):
+        try:
+            self.get_logger().info("Detaching object 'object' from the robot...")
+            self.scene.detach_object('object')
+            response.success = True
+            response.message = "Object 'object' detached successfully."
+        except Exception as e:
+            self.get_logger().error(f"Failed to detach object: {e}")
+            response.success = False
+            response.message = f"Error: {e}"
+        return response
 
 def main():
     rclpy.init()

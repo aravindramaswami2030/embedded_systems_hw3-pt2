@@ -1,9 +1,39 @@
 # yaml file, list of boxes with name, pose, dimensions
 boxes:
-  - name: box1
+  - name: table
     pose:
       position:
-        x: 0.5
+        x: 0.0
+        y: 0.0
+        z: -0.05
+      orientation:  
+        x: 0.0
+        y: 0.0
+        z: 0.0
+        w: 1.0
+    dimensions:
+      x: 1.0
+      y: 1.0
+      z: 0.1
+  - name: object
+    pose:
+      position:
+        x: 0.3
+        y: -0.3
+        z: 0.05
+      orientation:  
+        x: 0.0
+        y: 0.0
+        z: 0.0
+        w: 1.0
+    dimensions:
+      x: 0.05
+      y: 0.05
+      z: 0.1
+  - name: obstacle
+    pose:
+      position:
+        x: 0.3
         y: 0.0
         z: 0.2
       orientation:  
@@ -15,18 +45,3 @@ boxes:
       x: 0.1
       y: 0.1
       z: 0.4
-  - name: box2
-    pose:
-      position:
-        x: 0.3
-        y: -0.2
-        z: 0.15
-      orientation:  
-        x: 0.0
-        y: 0.0
-        z: 0.0
-        w: 1.0
-    dimensions:
-      x: 0.2
-      y: 0.2
-      z: 0.3

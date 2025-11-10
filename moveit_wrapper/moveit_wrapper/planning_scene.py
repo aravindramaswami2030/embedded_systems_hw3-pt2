@@ -8,6 +8,8 @@ from moveit_msgs.msg import CollisionObject, AttachedCollisionObject
 
 from shape_msgs.msg import SolidPrimitive
 
+import yaml
+
 
 class PlanningScene:
     """Planning scene class."""
@@ -17,9 +19,6 @@ class PlanningScene:
         self.node = node
         self.objects = {}
         self.attached_objects = {}
-
-        # load boxes from parameters
-        self.boxes = self.node.get_parameter('boxes').value
 
         # publishers
         self.objects_publisher = self.node.create_publisher(
@@ -46,6 +45,7 @@ class PlanningScene:
 
         # update dict
         self.objects[name] = new_co
+        self.node.get_logger().info(f"Added box '{name}' to planning scene.")
 
     def remove_box(self, name):
         """Remove box from the planning scene."""
@@ -56,6 +56,7 @@ class PlanningScene:
 
         # update dict
         del self.objects[name]
+        self.node.get_logger().info(f"Removed box '{name}' from planning scene.")
 
     def attach_object(self, name):
         """Attach an object to a link."""
@@ -79,6 +80,7 @@ class PlanningScene:
         # update dicts
         self.attached_objects[name] = attached_object
         del self.objects[name]
+        self.node.get_logger().info(f"Attached object '{name}' to end effector.")
 
     def detach_object(self, name):
         """Detach an object from a link."""
@@ -100,20 +102,23 @@ class PlanningScene:
         # update dicts
         self.objects[name] = box_object
         del self.attached_objects[name]
+        self.node.get_logger().info(f"Detached object '{name}' from end effector.")
 
-    def load_planning_scene(self):
+    def load_planning_scene(self, scene_path):
         """Load a planning scene from a yaml file."""
-        for box in self.boxes:
-            name = box['name']
-            pose_ = box['pose']
-            pose = Pose()
-            pose.position.x = pose_['position']['x']
-            pose.position.y = pose_['position']['y']
-            pose.position.z = pose_['position']['z']
-            pose.orientation.x = pose_['orientation']['x']
-            pose.orientation.y = pose_['orientation']['y']
-            pose.orientation.z = pose_['orientation']['z']
-            pose.orientation.w = pose_['orientation']['w']
-            dim_ = box['dimensions']
-            dimensions = [dim_['x'], dim_['y'], dim_['z']]
-            self.add_box(name, pose, dimensions)
+        with open(scene_path, 'r') as file:
+            scene_yaml = yaml.safe_load(file)
+            for box in scene_yaml.get('boxes', []):
+                name = box['name']
+                pose_ = box['pose']
+                pose = Pose()
+                pose.position.x = pose_['position']['x']
+                pose.position.y = pose_['position']['y']
+                pose.position.z = pose_['position']['z']
+                pose.orientation.x = pose_['orientation']['x']
+                pose.orientation.y = pose_['orientation']['y']
+                pose.orientation.z = pose_['orientation']['z']
+                pose.orientation.w = pose_['orientation']['w']
+                dim_ = box['dimensions']
+                dimensions = [dim_['x'], dim_['y'], dim_['z']]
+                self.add_box(name, pose, dimensions)
