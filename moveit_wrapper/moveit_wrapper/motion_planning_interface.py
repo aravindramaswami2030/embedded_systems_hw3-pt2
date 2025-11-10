@@ -1,13 +1,20 @@
 from moveit_wrapper.MotionPlanner import MotionPlanner
 from moveit_wrapper.robot_state import RobotState
+from moveit_wrapper.planning_scene import PlanningScene
+
+
 
 class Interface:
+    """Central MoveIt and Gripper interface."""
+
     def __init__(self, node):
         self.node = node
-        self.planner = MotionPlanner(node)
         self.robot_state = RobotState(node)
-        self.node.get_logger().info("MoveItInterface ready")
+        self.scene = PlanningScene(node)
+        self.planner = MotionPlanner(node, self.robot_state)
+        self.node.get_logger().info(" MoveIt Interface ready (Planner + Scene + Gripper)")
 
+    # ---- Motion planning wrappers ----
     async def plan_to_pose(self, pose):
         return await self.planner.plan_to_pose(pose)
 
@@ -19,3 +26,10 @@ class Interface:
 
     async def plan_path_named_pose(self, *args, **kwargs):
         return await self.planner.plan_path_named_pose(*args, **kwargs)
+    
+    
+    async def open_gripper(self):
+        return await self.planner.set_gripper("open")
+
+    async def close_gripper(self):
+        return await self.planner.set_gripper("close")

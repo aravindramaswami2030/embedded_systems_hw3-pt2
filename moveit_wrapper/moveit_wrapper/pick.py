@@ -14,13 +14,15 @@ class Pick(Node):
         self.config_path = self.get_parameter('config_file').get_parameter_value().string_value
         self.get_logger().info(f"Using configuration file: {self.config_path}")
 
-        # --- Initialize MoveIt interface (central access point)
+        # --- Initialize MoveIt interface (planner + scene + gripper)
         self.interface = Interface(self)
         self.planned_result = None
 
         # --- Create services
         self.create_service(Trigger, 'execute_activity', self.execute_activity_callback)
         self.create_service(Trigger, 'go_home', self.go_home_callback)
+        self.create_service(Trigger, 'open_gripper', self.open_gripper_callback)
+        self.create_service(Trigger, 'close_gripper', self.close_gripper_callback)
 
         # --- Plan once on startup (no execution)
         self.timer = self.create_timer(3.0, self.plan_once)
@@ -48,7 +50,7 @@ class Pick(Node):
 
         self.get_logger().info("Planning trajectory (no execution)...")
 
-        # Use interface instead of directly calling planner
+        # Use interface directly
         self.planned_result = await self.interface.plan_path_joint(
             goal_joint, start_joint=start_joint, execute=False
         )
@@ -93,6 +95,22 @@ class Pick(Node):
             response.success = False
             response.message = f"Error: {e}"
         return response
+    
+    async def open_gripper_callback(self, request, response):
+        self.get_logger().info("Opening gripper...")
+        result = await self.interface.open_gripper()
+        response.success = True
+        response.message = f"Gripper opened, error code: {result.error_code.val}"
+        return response
+
+    async def close_gripper_callback(self, request, response):
+        self.get_logger().info("Closing gripper...")
+        result = await self.interface.close_gripper()
+        response.success = True
+        response.message = f"Gripper closed, error code: {result.error_code.val}"
+        return response
+
+   
 
 
 def main():

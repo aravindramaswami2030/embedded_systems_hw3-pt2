@@ -3,7 +3,9 @@ import pickle
 from pathlib import Path
 from typing import Optional
 
-from geometry_msgs.msg import Pose, Vector3
+from moveit_wrapper.robot_state import RobotState as frRobotState
+
+from geometry_msgs.msg import Pose, PoseStamped, Vector3
 
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
@@ -27,14 +29,31 @@ from sensor_msgs.msg import JointState
 
 from shape_msgs.msg import SolidPrimitive
 
+from moveit_msgs.action import ExecuteTrajectory
+
+class MotionPlanner:
+    ...
+    async def execute_trajectory(self, trajectory):
+        """
+        Execute a given planned trajectory.
+        """
+        goal_msg = ExecuteTrajectory.Goal()
+        goal_msg.trajectory = trajectory
+
+        goal_handle = await self.execute_client.send_goal_async(goal_msg)
+        result = await goal_handle.get_result_async()
+        return result.result
+
+
 import yaml
 
 
 class MotionPlanner():
     """Motion Planner class."""
 
-    def __init__(self, node: Node):
+    def __init__(self, node: Node, fr_robot_state: frRobotState):
         self.node = node
+        self.fr_robot_state = fr_robot_state
         self.plan_client = ActionClient(self.node, MoveGroup, '/move_action',
                                         callback_group=MutuallyExclusiveCallbackGroup())
         self.cart_client = self.node.create_client(GetCartesianPath,
@@ -52,13 +71,43 @@ class MotionPlanner():
             raise RuntimeError('execute_trajectory server not available '
                                'after 10s')
 
+    async def _get_start_state_from_pose(self, start_pose: Pose
+                                         ) -> RobotState | None:
+        """
+        Compute a RobotState from a given start pose.
+        """
+
+        # Construct stamped pose for IK computation
+        start_pose_stamped = PoseStamped()
+        start_pose_stamped.pose = start_pose
+        start_pose_stamped.header.stamp = self.node.get_clock().now().to_msg()
+        start_pose_stamped.header.frame_id = 'base'
+
+        # Compute IK
+        ik_result = await self.fr_robot_state.compute_ik(start_pose_stamped,
+                                                         ik_link_name='fer_hand_tcp',
+                                                         group_name='fer_manipulator',
+                                                         joint_state=None)
+
+        # Fallback if IK fails
+        if ik_result is None or ik_result.error_code.val != 1:
+            self.node.get_logger().info(f'ik failed to find solution from \
+                                        start pose: {start_pose}')
+            return None
+
+        # Return RobotState constructed from IK solution
+        plan_start = RobotState()
+        plan_start.joint_state = ik_result.solution.joint_state
+        return plan_start
+
     # Methods to plan various paths
 
     async def plan_path_joint(self,  goal_joint: dict[str, float],
                               start_joint: Optional[dict[str, float]] = None,
                               save: bool = True,
                               execute: bool = False,
-                              path_name: Optional[str] = None
+                              path_name: Optional[str] = None,
+                              group_name: str = 'fer_manipulator'
                               ) -> MotionPlanResponse:
 
         motion_plan_request = MotionPlanRequest()
@@ -86,9 +135,9 @@ class MotionPlanner():
             plan_start = RobotState()
             plan_start.joint_state = start_joint_state
             motion_plan_request.start_state = plan_start
-        # set start joint based on current joint states
-        else:
-            pass
+
+        # otherwise, leave field blank and Moveit will auto populate it
+
         # set goal joint states
         j_constraints = []
         for joint_name, goal_joint_val in goal_joint.items():
@@ -104,7 +153,7 @@ class MotionPlanner():
         # set extra fields
         motion_plan_request.pipeline_id = 'ompl'
         motion_plan_request.planner_id = ''
-        motion_plan_request.group_name = 'fer_manipulator'
+        motion_plan_request.group_name = group_name
         motion_plan_request.num_planning_attempts = 10
         motion_plan_request.allowed_planning_time = 5.0
         motion_plan_request.max_velocity_scaling_factor = 0.1
@@ -125,8 +174,9 @@ class MotionPlanner():
                              start_pose: Optional[Pose] = None,
                              save: bool = True,
                              execute: bool = False,
-                             path_name: Optional[str] = None
-                             ) -> MotionPlanResponse:
+                             path_name: Optional[str] = None,
+                             group_name: str = 'fer_manipulator'
+                             ) -> MotionPlanResponse | None:
 
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
@@ -175,33 +225,19 @@ class MotionPlanner():
             constraint.orientation_constraints = [o_c]
         motion_plan_request.goal_constraints = [constraint]
 
-        # set start pose
-        start_angles = []
-        joint_names = ['fer_joint1', 'fer_joint2', 'fer_joint3', 'fer_joint4',
-                       'fer_joint5', 'fer_joint6', 'fer_joint7',
-                       'fer_finger_joint1', 'fer_finger_joint2']
         if start_pose is not None:
-            # call Robot state inverse kinematics to get joint angles from this state
-            start_angles = []
-            pass
-        else:
-            # call robot state to get current joint angles
-            start_angles = []
-            pass
+            # use RobotState to get starting joint angles
+            plan_start = await self._get_start_state_from_pose(start_pose)
+            if plan_start is None:
+                return None
+            motion_plan_request.start_state = plan_start
 
-        start_joint_state = JointState()
-        start_joint_state.header.stamp = self.node.get_clock().now().to_msg()
-        start_joint_state.header.frame_id = 'base'
-        start_joint_state.name = joint_names
-        start_joint_state.position = start_angles
+        # if start pose is not passed, moveit will populate it automatically
 
-        plan_start = RobotState()
-        plan_start.joint_state = start_joint_state
-        motion_plan_request.start_state = plan_start
         # set optional planning parameters
         motion_plan_request.pipeline_id = 'ompl'
         motion_plan_request.planner_id = ''
-        motion_plan_request.group_name = 'fer_manipulator'
+        motion_plan_request.group_name = group_name
         motion_plan_request.num_planning_attempts = 10
         motion_plan_request.allowed_planning_time = 5.0
         motion_plan_request.max_velocity_scaling_factor = 0.1
@@ -223,12 +259,14 @@ class MotionPlanner():
                                   start_pose: Optional[Pose] = None,
                                   save: bool = True,
                                   execute: bool = False,
-                                  path_name: Optional[str] = None
+                                  path_name: Optional[str] = None,
+                                  group_name: str = 'fer_manipulator'
                                   ):
-        # TODO: Implement calls to Robot State to get start pose
+
         if start_pose is None:
-            # get current robot pose from Robot State
-            pass
+            start_pose_stamped = await self.fr_robot_state.end_effector_pose()
+            start_pose = start_pose_stamped.pose
+
         # construct request to the service
         waypoints = [start_pose, goal_pose]
         request = GetCartesianPath.Request()
@@ -238,7 +276,7 @@ class MotionPlanner():
         request.max_step = 0.1
         request.max_velocity_scaling_factor = 0.1
         request.max_acceleration_scaling_factor = 0.1
-        request.group_name = 'fer_manipulator'
+        request.group_name = group_name
         # get cartesian path
         response = await self.cart_client.call_async(request)
 
@@ -253,10 +291,11 @@ class MotionPlanner():
             return result.result    
         return response
 
-    async def plan_path_named_pose(self, start_pose: Pose,
+    async def plan_path_named_pose(self, start_pose: Pose | None,
                                    configuration_path: str,
                                    configuration_name: str, save: bool = True,
-                                   execute: bool = False) -> MotionPlanResponse:
+                                   execute: bool = False
+                                   ) -> MotionPlanResponse | None:
         with open(configuration_path, 'r') as f:
             params = yaml.safe_load(f)
 
@@ -267,18 +306,23 @@ class MotionPlanner():
         # determine if this is a joint based or pose based configuration
         config_entry = params[configuration_name]
         path_type = config_entry.get('type')
-
+        # use joint planner if end configuration is joint configuration
         if path_type == 'joint':
             goal_joint = config_entry['joints']
             if start_pose is None:
                 start_joint = None
             else:
-                # TODO: use Robot state IK to get these joint values
-                start_joint = None
-
+                start_state = await self._get_start_state_from_pose(start_pose)
+                # invalid starting pose, return None
+                if start_state is None:
+                    return None
+                # plan path with valid starting pose
+                start_joint = dict(zip(start_state.joint_state.name,
+                                       start_state.joint_state.position))
+                
             plan_result = await self.plan_path_joint(goal_joint, start_joint,
                                                      save, execute)
-
+        # use pose planner if end configuration is pose
         elif path_type == 'pose':
             goal_pose = Pose()
             goal_pose.position.x = config_entry['pose']['position']['x']
@@ -293,6 +337,30 @@ class MotionPlanner():
                                                     save, execute)
 
         return plan_result
+    
+    async def set_gripper(self, gripper_state: str,
+                          ) -> MotionPlanResponse:
+
+        while self.fr_robot_state.current_joint_state is None:
+            pass
+
+        goal_joint_state = self.fr_robot_state.current_joint_state
+        # set gripper state
+        gripper_joints = ['fer_finger_joint1', 'fer_finger_joint2']
+        for j in gripper_joints:
+            idx = goal_joint_state.name.index(j)
+            if gripper_state == 'open':
+                goal_joint_state.position[idx] = 0.035
+            elif gripper_state == 'close':
+                goal_joint_state.position[idx] = 0.0
+        goal_joint_dict = dict(zip(goal_joint_state.name,
+                                   goal_joint_state.position))
+        # execute gripper state
+        result = await self.plan_path_joint(goal_joint_dict,
+                                            save=False,
+                                            execute=True,
+                                            group_name='hand')
+        return result
 
     # Methods to save and inspect a plan
 
@@ -316,7 +384,6 @@ class MotionPlanner():
             self.node.get_logger().info(f'start_state: {plan.start_state}')
             self.node.get_logger().info(f'trajectory: {plan.solution}')
             self.node.get_logger().info(f'errror code: {plan.error_code}')
-
 
     def save_configuration(self, config_file: str, config_name: str,
                            config_data: dict | Pose):
@@ -358,10 +425,11 @@ class MotionPlanner():
         with open(config_path, 'w') as f:
             yaml.safe_dump(all_configs, f)
 
+
     async def execute_trajectory(self, traj):
-        self.execute_client.wait_for_server()
-        goal = ExecuteTrajectory.Goal()
-        goal.trajectory = traj
-        goal_handle = await self.execute_client.send_goal_async(goal)
-        result = await goal_handle.get_result_async()
-        return result.result
+            self.execute_client.wait_for_server()
+            goal = ExecuteTrajectory.Goal()
+            goal.trajectory = traj
+            goal_handle = await self.execute_client.send_goal_async(goal)
+            result = await goal_handle.get_result_async()
+            return result.result
