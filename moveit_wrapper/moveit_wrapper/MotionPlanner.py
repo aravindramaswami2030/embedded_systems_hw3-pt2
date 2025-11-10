@@ -1,6 +1,6 @@
 """Motion Planner Class."""
-import pickle
 from pathlib import Path
+import pickle
 from typing import Optional
 
 from geometry_msgs.msg import Pose, PoseStamped, Vector3
@@ -12,12 +12,12 @@ from moveit_msgs.msg import (
     JointConstraint,
     MotionPlanRequest,
     MotionPlanResponse,
+    MoveItErrorCodes,
     OrientationConstraint,
     PositionConstraint,
     RobotState,
-    WorkspaceParameters,
     RobotTrajectory,
-    MoveItErrorCodes
+    WorkspaceParameters
     )
 from moveit_msgs.srv import GetCartesianPath, GetCartesianPath_Response
 
@@ -32,6 +32,7 @@ from sensor_msgs.msg import JointState
 from shape_msgs.msg import SolidPrimitive
 
 import yaml
+
 
 class MotionPlanner():
     """Motion Planner class."""
@@ -58,7 +59,8 @@ class MotionPlanner():
 
     async def _get_start_state_from_pose(self, start_pose: Pose
                                          ) -> RobotState | None:
-        """Get joint angles from pose.
+        """
+        Get joint angles from pose.
 
         This method updates generates a RobotState message
         from the end effector pose using inverse kinematics.
@@ -76,6 +78,7 @@ class MotionPlanner():
             RobotState representing end effector Pose
         None
             None type object
+
         """
         # Construct stamped pose for IK computation
         start_pose_stamped = PoseStamped()
@@ -118,7 +121,7 @@ class MotionPlanner():
         the robot's current joint positions are used as the starting point.
         The user can also specify if they want to execute the path or
         save the path. If the path fails to plan or fails to execute,
-        None is returned. 
+        None is returned.
 
         Parameters
         ----------
@@ -136,7 +139,7 @@ class MotionPlanner():
             by the robot immediately after a successful plan is found.
         path_name : Optional[str], optional
             A name to assign to the saved path. If `None` (default), no
-            file will be saved, regardless of what save is set too. 
+            file will be saved, regardless of what save is set too.
         group_name : str, optional
             The name of the move group or robot arm to use for planning
             (default is 'fer_manipulator').
@@ -147,10 +150,12 @@ class MotionPlanner():
             An object containing the results of the motion plan request,
             including success status, plan details, and trajectory points
             if a valid plan is found, otherwise `None`.
+
         Notes
         -----
         A None type object typically means the required goal space is
         unreachable.
+
         """
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
@@ -255,6 +260,7 @@ class MotionPlanner():
         MotionPlanResponse | None
             An object containing the results of the motion plan request
             if a valid plan is found, otherwise `None`.
+
         """
         motion_plan_request = MotionPlanRequest()
         # construct the workspace
@@ -361,8 +367,8 @@ class MotionPlanner():
             If `True` (default is `False`), the generated path is executed by
             the robot immediately after a successful plan is found.
         path_name : Optional[str], optional
-            A name to assign to the saved path. If no path is specified, 
-            no file will be saved. 
+            A name to assign to the saved path. If no path is specified,
+            no file will be saved.
         group_name : str, optional
             The name of the move group or robot arm to use for planning
             (default is 'fer_manipulator').
@@ -371,6 +377,7 @@ class MotionPlanner():
         -------
         float | None
             Fill this in later
+
         """
         if start_pose is None:
             start_pose_stamped = await self.fr_robot_state.end_effector_pose()
@@ -398,7 +405,7 @@ class MotionPlanner():
             goal_handle = await self.execute_client.send_goal_async(
                 goal_handle)
             result = await goal_handle.get_result_async()
-            return result.result    
+            return result.result
         return response
 
     async def plan_path_named_pose(self, start_pose: Pose | None,
@@ -424,7 +431,7 @@ class MotionPlanner():
             will be thrown.
         configuration_name : str
             The name of the specific configuration within the file
-            you have specified. 
+            you have specified.
         save : bool, optional
             If `True` (default), the planned path is saved internally.
         execute : bool, optional
@@ -436,6 +443,7 @@ class MotionPlanner():
         MotionPlanResponse | None
             An object containing the results of the motion plan request
             if a valid plan is found, otherwise `None`.
+
         """
         with open(configuration_path, 'r') as f:
             params = yaml.safe_load(f)
@@ -460,7 +468,6 @@ class MotionPlanner():
                 # plan path with valid starting pose
                 start_joint = dict(zip(start_state.joint_state.name,
                                        start_state.joint_state.position))
-                
             plan_result = await self.plan_path_joint(goal_joint, start_joint,
                                                      save, execute)
         # use pose planner if end configuration is pose
@@ -478,11 +485,11 @@ class MotionPlanner():
                                                     save, execute)
 
         return plan_result
-    
+
     async def set_gripper(self, gripper_state: str,
                           ) -> MotionPlanResponse:
         """
-        Command the gripper to either open or close
+        Command the gripper to either open or close.
 
         This asynchronous method sends a command to either open
         or close the gripper.
@@ -498,8 +505,8 @@ class MotionPlanner():
         MotionPlanResponse
             An object detailing the result of the gripper movement command,
             including whether the action was successful.
-        """
 
+        """
         while self.fr_robot_state.current_joint_state is None:
             pass
 
@@ -543,6 +550,7 @@ class MotionPlanner():
         None
             This function saves the file as a side effect and does not
             return anything.
+
         """
         file_path = Path(f'{file_name}.pkl')
         with open(file_path, 'wb') as file:
@@ -567,6 +575,7 @@ class MotionPlanner():
         None
             This function performs an inspection/print operation as a side
             effect and does not return a value.
+
         """
         # load pickle file containing the plan
         with open(file_name, 'rb') as f:
@@ -608,6 +617,7 @@ class MotionPlanner():
         None
             This function saves the data as a side effect and does
             not return anything.
+
         """
         config_path = Path(config_file)
         # open the configuration file
@@ -660,7 +670,8 @@ class MotionPlanner():
         Returns
         -------
         MoveItErrorCodes
-            Error code representing state of the execution. 
+            Error code representing state of the execution.
+
         """
         self.execute_client.wait_for_server()
         goal = ExecuteTrajectory.Goal()
