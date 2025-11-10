@@ -41,7 +41,8 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'pick_node = moveit_wrapper.pick:main'
+            'pick_node = moveit_wrapper.pick:main',
+            'test_node = moveit_wrapper.test:main'
         ],
     },
 )
