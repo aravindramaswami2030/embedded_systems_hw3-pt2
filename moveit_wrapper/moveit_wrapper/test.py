@@ -1,6 +1,7 @@
 import rclpy
 from rclpy.node import Node
 from example_interfaces.srv import Trigger
+from geometry_msgs.msg import Pose
 from pathlib import Path
 from moveit_wrapper.motion_planning_interface import Interface
 
@@ -23,6 +24,8 @@ class Test(Node):
         self.create_service(Trigger, 'go_home', self.go_home_callback)
         self.create_service(Trigger, 'open_gripper', self.open_gripper_callback)
         self.create_service(Trigger, 'close_gripper', self.close_gripper_callback)
+        self.create_service(Trigger, 'plan_pose', self.plan_pose_callback)
+        self.create_service(Trigger, 'plan_cartesian', self.plan_cartesian_callback)
 
         # --- Plan once on startup (no execution)
         self.timer = self.create_timer(3.0, self.plan_once)
@@ -50,7 +53,6 @@ class Test(Node):
 
         self.get_logger().info("Planning trajectory (no execution)...")
 
-        # Use interface directly
         self.planned_result = await self.interface.plan_path_joint(
             goal_joint, start_joint=start_joint, execute=False
         )
@@ -61,6 +63,67 @@ class Test(Node):
             self.get_logger().error("Planning failed.")
 
         self.timer.cancel()
+
+    async def plan_pose_callback(self, request, response):
+        """Plans path to a goal pose without execution."""
+        goal_pose = Pose()
+        goal_pose.position.x = 0.5
+        goal_pose.position.y = 0.0
+        goal_pose.position.z = 0.4
+        goal_pose.orientation.x = 0.0
+        goal_pose.orientation.y = 1.0
+        goal_pose.orientation.z = 0.0
+        goal_pose.orientation.w = 0.0
+
+        self.get_logger().info("Planning to Cartesian pose (no execution)...")
+        plan_result = await self.interface.plan_path_pose(
+            goal_pose, start_pose=None, execute= True
+        )
+
+        if plan_result and plan_result.error_code.val == 1:
+            self.get_logger().info("Pose planning successful.")
+            response.success = True
+            response.message = "Pose plan successful."
+        else:
+            self.get_logger().error("Pose planning failed.")
+            response.success = False
+            response.message = "Pose plan failed."
+        return response
+
+    async def plan_cartesian_callback(self, request, response):
+        """Plans a Cartesian path between start and goal poses."""
+        start_pose = Pose()
+        start_pose.position.x = 0.4
+        start_pose.position.y = 0.0
+        start_pose.position.z = 0.4
+        start_pose.orientation.x = 0.0
+        start_pose.orientation.y = 1.0
+        start_pose.orientation.z = 0.0
+        start_pose.orientation.w = 0.0
+
+        goal_pose = Pose()
+        goal_pose.position.x = 0.6
+        goal_pose.position.y = 0.0
+        goal_pose.position.z = 0.3
+        goal_pose.orientation.x = 0.0
+        goal_pose.orientation.y = 1.0
+        goal_pose.orientation.z = 0.0
+        goal_pose.orientation.w = 0.0
+
+        self.get_logger().info("Planning Cartesian path...")
+        plan_result = await self.interface.plan_cartesian_path(
+            goal_pose = goal_pose, start_pose = start_pose, execute=True
+        )
+
+        if plan_result and getattr(plan_result, "fraction", 0.0) > 0.7:
+            response.success = True
+            response.message = f"Cartesian plan successful with fraction {plan_result.fraction:.2f}"
+            self.get_logger().info(response.message)
+        else:
+            response.success = False
+            response.message = "Cartesian path planning failed or incomplete."
+            self.get_logger().error(response.message)
+        return response
 
     async def execute_activity_callback(self, request, response):
         if not self.planned_result:
@@ -95,7 +158,7 @@ class Test(Node):
             response.success = False
             response.message = f"Error: {e}"
         return response
-    
+
     async def open_gripper_callback(self, request, response):
         self.get_logger().info("Opening gripper...")
         result = await self.interface.open_gripper()
@@ -109,8 +172,6 @@ class Test(Node):
         response.success = True
         response.message = f"Gripper closed, error code: {result.error_code.val}"
         return response
-
-   
 
 
 def main():
