@@ -33,7 +33,7 @@ boxes:
   - name: obstacle
     pose:
       position:
-        x: 0.3
+        x: 0.35
         y: 0.0
         z: 0.2
       orientation:  
@@ -42,6 +42,6 @@ boxes:
         z: 0.0
         w: 1.0
     dimensions:
-      x: 0.1
-      y: 0.1
+      x: 0.3
+      y: 0.05
       z: 0.4

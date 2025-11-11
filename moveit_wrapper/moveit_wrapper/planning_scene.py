@@ -64,7 +64,7 @@ class PlanningScene:
 
         # add to AttachedCollisionObject
         attached_object = AttachedCollisionObject()
-        attached_object.link_name = 'fer_hand'
+        attached_object.link_name = 'fer_hand_tcp'
         attached_object.object = box_object
         attached_object.object.operation = CollisionObject.ADD
 
