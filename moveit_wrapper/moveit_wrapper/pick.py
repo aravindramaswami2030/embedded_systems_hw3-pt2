@@ -69,39 +69,34 @@ class PickNode(Node):
                 first_pose.position.x = obj.pose.position.x
                 first_pose.position.y = obj.pose.position.y
                 first_pose.position.z = 0.5
-                first_pose.orientation.x = 0.0
+                first_pose.orientation.x = 1.0
                 first_pose.orientation.y = 0.0
                 first_pose.orientation.z = 0.0
-                first_pose.orientation.w = 1.0
+                first_pose.orientation.w = 0.0
 
                 grasp_pose = Pose()
                 grasp_pose.position.x = obj.pose.position.x
                 grasp_pose.position.y = obj.pose.position.y
                 dz = obj.primitives[0].dimensions[2]
                 grasp_pose.position.z = dz - 0.02  # clear gripper
-                grasp_pose.orientation.x = 0.0
+                grasp_pose.orientation.x = 1.0
                 grasp_pose.orientation.y = 0.0
                 grasp_pose.orientation.z = 0.0
-                grasp_pose.orientation.w = 1.0
+                grasp_pose.orientation.w = 0.0
 
                 last_pose = Pose()
                 last_pose.position.x = first_pose.position.x
                 last_pose.position.y = -first_pose.position.y
                 last_pose.position.z = grasp_pose.position.z
-                last_pose.orientation.x = 0.0
+                last_pose.orientation.x = 1.0
                 last_pose.orientation.y = 0.0
                 last_pose.orientation.z = 0.0
-                last_pose.orientation.w = 1.0
-
-                self.get_logger().info(f'First pose: {first_pose}')
-                self.get_logger().info(f'Grasp pose: {grasp_pose}')
-                self.get_logger().info(f'Last pose: {last_pose}')
+                last_pose.orientation.w = 0.0
         else:
-            # add yaml retrieval
-            pass
-        first_pose = self.make_pose(0.3, -0.3, 0.5, 1.0, 0.0, 0.0, 0.0)
-        grasp_pose = self.make_pose(0.3, -0.3, 0.08, 1.0, 0.0, 0.0, 0.0)
-        last_pose = self.make_pose(0.3, 0.3, 0.2, 1.0, 0.0, 0.0, 0.0)
+            # add parameter retrieval
+            first_pose = self.make_pose(0.3, -0.2, 0.5, 1.0, 0.0, 0.0, 0.0)
+            grasp_pose = self.make_pose(0.3, -0.2, 0.08, 1.0, 0.0, 0.0, 0.0)
+            last_pose = self.make_pose(0.3, 0.3, 0.2, 1.0, 0.0, 0.0, 0.0)
 
         await self.interface.robot_state.end_effector_pose()
         await self.interface.plan_path_pose(first_pose, execute=True)
