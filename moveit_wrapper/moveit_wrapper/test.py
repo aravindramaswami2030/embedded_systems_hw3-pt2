@@ -21,11 +21,11 @@ class Test(Node):
         # --- Get configuration file path from parameter (set via launch XML)
         self.declare_parameter('config_file', '')
         self.config_path = self.get_parameter('config_file').get_parameter_value().string_value
-        self.get_logger().info(f"Using configuration file: {self.config_path}")
+        self.get_logger().info(f'Using configuration file: {self.config_path}')
 
         self.declare_parameter('scene_file', '')
         self.scene_path = self.get_parameter('scene_file').get_parameter_value().string_value
-        self.get_logger().info(f"Using scene file: {self.scene_path}")
+        self.get_logger().info(f'Using scene file: {self.scene_path}')
 
         # --- Initialize MoveIt interface (planner + scene + gripper)
         self.interface = Interface(self)
@@ -55,6 +55,7 @@ class Test(Node):
         self.timer = self.create_timer(3.0, self.plan_once)
 
     async def plan_once(self):
+        """Plan a joint space path."""
         start_joint = {
             'fer_joint1': 0.0,
             'fer_joint2': -0.785,
@@ -75,16 +76,16 @@ class Test(Node):
             'fer_joint7': 0.0
         }
 
-        self.get_logger().info("Planning trajectory (no execution)...")
+        self.get_logger().info('Planning trajectory (no execution)...')
 
         self.planned_result = await self.interface.plan_path_joint(
             goal_joint, start_joint=start_joint, execute=False
         )
 
         if self.planned_result:
-            self.get_logger().info("Planning complete. Ready for execution service call.")
+            self.get_logger().info('Planning complete. Ready for execution.')
         else:
-            self.get_logger().error("Planning failed.")
+            self.get_logger().error('Planning failed.')
 
         self.timer.cancel()
 
@@ -99,7 +100,7 @@ class Test(Node):
         goal_pose.orientation.z = 0.0
         goal_pose.orientation.w = 0.0
 
-        self.get_logger().info("Planning to Cartesian pose (no execution)...")
+        self.get_logger().info('Planning to Cartesian pose (no execution)...')
         plan_result = await self.interface.plan_path_pose(
             goal_pose, start_pose=None, execute=True
         )
@@ -134,12 +135,12 @@ class Test(Node):
         goal_pose.orientation.z = 0.0
         goal_pose.orientation.w = 0.0
 
-        self.get_logger().info("Planning Cartesian path...")
+        self.get_logger().info('Planning Cartesian path...')
         plan_result = await self.interface.plan_cartesian_path(
             goal_pose=goal_pose, start_pose=start_pose, execute=True
         )
 
-        if plan_result and getattr(plan_result, "fraction", 0.0) > 0.7:
+        if plan_result and getattr(plan_result, 'fraction', 0.0) > 0.7:
             response.success = True
             response.message = f'Cartesian plan successful with fraction {plan_result.fraction:.2f}'
             self.get_logger().info(response.message)
@@ -204,7 +205,7 @@ class Test(Node):
     def plan_scene_callback(self, request, response):
         """Plan the scene."""
         self.scene = PlanningScene(self)
-        self.get_logger().info("Loading planning scene from YAML...")
+        self.get_logger().info('Loading planning scene from YAML...')
         self.scene.load_planning_scene(self.scene_path)
         response.success = True
         response.message = 'Planning scene loaded successfully.'

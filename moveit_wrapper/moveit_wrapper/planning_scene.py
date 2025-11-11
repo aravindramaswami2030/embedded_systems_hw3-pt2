@@ -102,7 +102,7 @@ class PlanningScene:
         # update dicts
         self.objects[name] = box_object
         del self.attached_objects[name]
-        self.node.get_logger().info(f'Detached object {name} from end-effector.')
+        self.node.get_logger().info(f'Detached {name} from end-effector.')
 
     def load_planning_scene(self, scene_path):
         """Load a planning scene from a yaml file."""

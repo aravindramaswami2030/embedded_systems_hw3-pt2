@@ -24,7 +24,7 @@ class PickNode(Node):
                             self.pick_callback, callback_group=self.cb_group)
 
         self.interface = Interface(self)
-        self.get_logger().info("PickNode initialized, service /pick ready.")
+        self.get_logger().info('PickNode initialized, service /pick ready.')
 
         self.declare_parameter('scene_file', '')
         self.scene_path = self.get_parameter('scene_file').get_parameter_value().string_value
