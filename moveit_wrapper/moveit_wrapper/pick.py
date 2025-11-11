@@ -58,22 +58,23 @@ class PickNode(Node):
         # self.scene = await self.get_scene.call_async(
         #     GetPlanningScene.Request())
 
-        # for obj in self.scene.scene.world.collision_objects:
+        # for obj in self.scene.world.collision_objects:
         #     if obj.id == 'object':
+        #         self.get_logger().info("Found object to pick.")
         #         break
 
         # if obj is not None:
         #     first_pose = obj.pose
-        #     first_pose.position.z = 1.0
+        #     first_pose.position.z = 0.5
 
         #     grasp_pose = obj.pose
         #     dz = obj.solid_primitive.dimensions[2]  # increase box height for grasping
-        #     grasp_pose.position.z += dz/2
+        #     grasp_pose.position.z = dz - 0.02
 
         #     last_pose = Pose()
-        #     last_pose.position.x = -first_pose.position.x
-        #     last_pose.position.y = first_pose.position.y
-        #     last_pose.position.z = 0.0
+        #     last_pose.position.x = first_pose.position.x
+        #     last_pose.position.y = -first_pose.position.y
+        #     last_pose.position.z = grasp_pose.position.z
 
         first_pose = self.make_pose(0.3, -0.3, 0.5, 1.0, 0.0, 0.0, 0.0)
         grasp_pose = self.make_pose(0.3, -0.3, 0.08, 1.0, 0.0, 0.0, 0.0)
