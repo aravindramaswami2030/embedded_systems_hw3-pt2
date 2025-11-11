@@ -8,7 +8,6 @@ from geometry_msgs.msg import Pose, PoseStamped, Vector3
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
     BoundingVolume,
-    CollisionObject,
     Constraints,
     JointConstraint,
     MotionPlanRequest,
