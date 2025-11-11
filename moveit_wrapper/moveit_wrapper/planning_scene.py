@@ -1,10 +1,10 @@
 """Planning scene module."""
 
-from rclpy.node import Node
-
 from geometry_msgs.msg import Pose
 
-from moveit_msgs.msg import CollisionObject, AttachedCollisionObject
+from moveit_msgs.msg import AttachedCollisionObject, CollisionObject
+
+from rclpy.node import Node
 
 from shape_msgs.msg import SolidPrimitive
 
@@ -45,7 +45,7 @@ class PlanningScene:
 
         # update dict
         self.objects[name] = new_co
-        self.node.get_logger().info(f"Added box '{name}' to planning scene.")
+        self.node.get_logger().info(f'Added {name} to planning scene.')
 
     def remove_box(self, name):
         """Remove box from the planning scene."""
@@ -56,7 +56,7 @@ class PlanningScene:
 
         # update dict
         del self.objects[name]
-        self.node.get_logger().info(f"Removed box '{name}' from planning scene.")
+        self.node.get_logger().info(f'Removed {name} from planning scene.')
 
     def attach_object(self, name):
         """Attach an object to a link."""
@@ -80,7 +80,7 @@ class PlanningScene:
         # update dicts
         self.attached_objects[name] = attached_object
         del self.objects[name]
-        self.node.get_logger().info(f"Attached object '{name}' to end effector.")
+        self.node.get_logger().info(f'Attached {name} to end-effector.')
 
     def detach_object(self, name):
         """Detach an object from a link."""
@@ -102,7 +102,7 @@ class PlanningScene:
         # update dicts
         self.objects[name] = box_object
         del self.attached_objects[name]
-        self.node.get_logger().info(f"Detached object '{name}' from end effector.")
+        self.node.get_logger().info(f'Detached object {name} from end-effector.')
 
     def load_planning_scene(self, scene_path):
         """Load a planning scene from a yaml file."""

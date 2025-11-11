@@ -1,45 +1,45 @@
-import rclpy
-from rclpy.node import Node
+"""Node to perform pick and place operations using MoveIt."""
+
 from example_interfaces.srv import Trigger
+
 from geometry_msgs.msg import Pose
-from moveit_wrapper.motion_planning_interface import Interface
-from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 
 from moveit_msgs.srv import GetPlanningScene
-from moveit_wrapper.planning_scene import PlanningScene
 
-from pathlib import Path
+from moveit_wrapper.motion_planning_interface import Interface
+
+import rclpy
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.node import Node
 
 
 class PickNode(Node):
+    """Node to perform pick and place operations using MoveIt."""
+
     def __init__(self):
+        """Initialize the PickNode."""
         super().__init__('pick_node')
         self.cb_group = MutuallyExclusiveCallbackGroup()
-        self.create_service(Trigger, 'pick', self.pick_callback, callback_group=self.cb_group)
+        self.create_service(Trigger, 'pick',
+                            self.pick_callback, callback_group=self.cb_group)
 
         self.interface = Interface(self)
         self.get_logger().info("PickNode initialized, service /pick ready.")
 
         self.declare_parameter('scene_file', '')
         self.scene_path = self.get_parameter('scene_file').get_parameter_value().string_value
-        self.get_logger().info(f"Using scene file: {self.scene_path}")
+        self.get_logger().info(f'Using scene file: {self.scene_path}')
 
-        self.get_scene = self.create_client(
-            GetPlanningScene,
-            'get_planning_scene',
-            callback_group=self.cb_group
-        )
+        self.get_scene = self.create_client(GetPlanningScene,
+                                            'get_planning_scene')
         while not self.get_scene.wait_for_service(timeout_sec=1.0):
             self.get_logger().info('Waiting for planning scene service...')
 
-        try:
-            self.get_logger().info("Loading planning scene from YAML...")
-            self.interface.scene.load_planning_scene(self.scene_path)
-        except Exception as e:
-            self.get_logger().error(f"Failed to load file: {e}")
-
+        self.get_logger().info('Loading planning scene from YAML...')
+        self.interface.scene.load_planning_scene(self.scene_path)
 
     def make_pose(self, x, y, z, qx, qy, qz, qw):
+        """Create a Pose message."""
         pose = Pose()
         pose.position.x = x
         pose.position.y = y
@@ -52,32 +52,53 @@ class PickNode(Node):
 
     async def pick_callback(self, request, response):
         """Execute a pick and place sequence."""
-        # Load the planning scene
+        future = await self.get_scene.call_async(
+            GetPlanningScene.Request())
+        scene = future.scene
 
-        # self.scene = await self.get_scene.call_async(
-        #     GetPlanningScene.Request())
+        if scene is not None:
+            self.get_logger().info('Planning scene retrieved.')
 
-        # for obj in self.scene.world.collision_objects:
-        #     if obj.id == 'object':
-        #         self.get_logger().info("Found object to pick.")
-        #         break
+            for obj in scene.world.collision_objects:
+                if obj.id == 'object':
+                    self.get_logger().info('Found object to pick.')
+                    break
 
-        # if obj is not None:
-        #     first_pose = obj.pose
-        #     first_pose.position.z = 0.5
+            if obj is not None:
+                first_pose = Pose()
+                first_pose.position.x = obj.pose.position.x
+                first_pose.position.y = obj.pose.position.y
+                first_pose.position.z = 0.5
+                first_pose.orientation.x = 0.0
+                first_pose.orientation.y = 0.0
+                first_pose.orientation.z = 0.0
+                first_pose.orientation.w = 1.0
 
-        #     grasp_pose = obj.pose
-        #     dz = obj.solid_primitive.dimensions[2]  # increase box height for grasping
-        #     grasp_pose.position.z = dz - 0.02
+                grasp_pose = Pose()
+                grasp_pose.position.x = obj.pose.position.x
+                grasp_pose.position.y = obj.pose.position.y
+                dz = obj.primitives[0].dimensions[2]
+                grasp_pose.position.z = dz - 0.02  # clear gripper
+                grasp_pose.orientation.x = 0.0
+                grasp_pose.orientation.y = 0.0
+                grasp_pose.orientation.z = 0.0
+                grasp_pose.orientation.w = 1.0
 
-        #     last_pose = Pose()
-        #     last_pose.position.x = first_pose.position.x
-        #     last_pose.position.y = -first_pose.position.y
-        #     last_pose.position.z = grasp_pose.position.z
-        # else:
-        #     response.success = False
-        #     response.message = "Object to pick not found in the scene."
+                last_pose = Pose()
+                last_pose.position.x = first_pose.position.x
+                last_pose.position.y = -first_pose.position.y
+                last_pose.position.z = grasp_pose.position.z
+                last_pose.orientation.x = 0.0
+                last_pose.orientation.y = 0.0
+                last_pose.orientation.z = 0.0
+                last_pose.orientation.w = 1.0
 
+                self.get_logger().info(f'First pose: {first_pose}')
+                self.get_logger().info(f'Grasp pose: {grasp_pose}')
+                self.get_logger().info(f'Last pose: {last_pose}')
+        else:
+            # add yaml retrieval
+            pass
         first_pose = self.make_pose(0.3, -0.3, 0.5, 1.0, 0.0, 0.0, 0.0)
         grasp_pose = self.make_pose(0.3, -0.3, 0.08, 1.0, 0.0, 0.0, 0.0)
         last_pose = self.make_pose(0.3, 0.3, 0.2, 1.0, 0.0, 0.0, 0.0)
@@ -97,12 +118,12 @@ class PickNode(Node):
         self.interface.scene.detach_object('object')
 
         response.success = True
-        response.message = "Pick and place sequence completed"
-        
+        response.message = 'Pick and place sequence completed'
         return response
 
 
 def main(args=None):
+    """Run the main function."""
     rclpy.init(args=args)
     node = PickNode()
     rclpy.spin(node)
@@ -111,4 +132,5 @@ def main(args=None):
 
 
 if __name__ == '__main__':
+    """Run the main function."""
     main()
