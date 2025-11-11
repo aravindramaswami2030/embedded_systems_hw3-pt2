@@ -8,6 +8,7 @@ from geometry_msgs.msg import Pose, PoseStamped, Vector3
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
     BoundingVolume,
+    CollisionObject,
     Constraints,
     JointConstraint,
     MotionPlanRequest,
@@ -17,10 +18,11 @@ from moveit_msgs.msg import (
     PositionConstraint,
     RobotState,
     RobotTrajectory,
-    WorkspaceParameters
+    WorkspaceParameters,
     )
 from moveit_msgs.srv import GetCartesianPath, GetCartesianPath_Response
 
+from moveit_wrapper.planning_scene import PlanningScene as frPlanningScene
 from moveit_wrapper.robot_state import RobotState as frRobotState
 
 from rclpy.action import ActionClient
@@ -37,9 +39,11 @@ import yaml
 class MotionPlanner():
     """Motion Planner class."""
 
-    def __init__(self, node: Node, fr_robot_state: frRobotState):
+    def __init__(self, node: Node, fr_robot_state: frRobotState,
+                 fr_planning_scene: frPlanningScene):
         self.node = node
         self.fr_robot_state = fr_robot_state
+        self.fr_planning_scene = fr_planning_scene
         self.plan_client = ActionClient(self.node, MoveGroup, '/move_action',
                                         callback_group=MutuallyExclusiveCallbackGroup())
         self.cart_client = self.node.create_client(GetCartesianPath,
@@ -205,9 +209,19 @@ class MotionPlanner():
         motion_plan_request.allowed_planning_time = 5.0
         motion_plan_request.max_velocity_scaling_factor = 0.1
         motion_plan_request.max_acceleration_scaling_factor = 0.1
+        # update attached collision objects
+        attached_collision_objs = self.fr_planning_scene.attached_objects
+        attached_collision_object_list = list(attached_collision_objs.values())
+        (motion_plan_request.start_state.
+         attached_collision_objects) = attached_collision_object_list
         # plan the path
         goal_msg = MoveGroup.Goal()
         goal_msg.request = motion_plan_request
+        # update the collision objects
+        collision_objs = self.fr_planning_scene.objects
+        collision_object_list = list(collision_objs.values())
+        (goal_msg.planning_options.planning_scene_diff.world.
+         collision_objects) = collision_object_list
         goal_msg.planning_options.plan_only = not execute
         goal_handle = await self.plan_client.send_goal_async(goal_msg)
         result = await goal_handle.get_result_async()
@@ -326,9 +340,19 @@ class MotionPlanner():
         motion_plan_request.allowed_planning_time = 8.0
         motion_plan_request.max_velocity_scaling_factor = 0.1
         motion_plan_request.max_acceleration_scaling_factor = 0.1
+        # update attached collision objects
+        attached_collision_objs = self.fr_planning_scene.attached_objects
+        attached_collision_object_list = list(attached_collision_objs.values())
+        (motion_plan_request.start_state.
+         attached_collision_objects) = attached_collision_object_list
         # plan the path
         goal_msg = MoveGroup.Goal()
         goal_msg.request = motion_plan_request
+        # update the collision objects
+        collision_objs = self.fr_planning_scene.objects
+        collision_object_list = list(collision_objs.values())
+        (goal_msg.planning_options.planning_scene_diff.world.
+         collision_objects) = collision_object_list
         goal_msg.planning_options.plan_only = not execute
         goal_handle = await self.plan_client.send_goal_async(goal_msg)
         result = await goal_handle.get_result_async()
@@ -344,7 +368,8 @@ class MotionPlanner():
                                   save: bool = True,
                                   execute: bool = False,
                                   path_name: Optional[str] = None,
-                                  group_name: str = 'fer_manipulator'
+                                  group_name: str = 'fer_manipulator',
+                                  avoid_collision: bool = True,
                                   ):
         """
         Plan a Cartesian path to a target pose.
@@ -372,6 +397,8 @@ class MotionPlanner():
         group_name : str, optional
             The name of the move group or robot arm to use for planning
             (default is 'fer_manipulator').
+        avoid_collision: bool, optional
+            Should the planner avoid collisons during the path. Default is True
 
         Returns
         -------
@@ -393,6 +420,7 @@ class MotionPlanner():
         request.max_velocity_scaling_factor = 0.1
         request.max_acceleration_scaling_factor = 0.1
         request.group_name = group_name
+        request.avoid_collisions = avoid_collision
         # get cartesian path
         response = await self.cart_client.call_async(request)
 
