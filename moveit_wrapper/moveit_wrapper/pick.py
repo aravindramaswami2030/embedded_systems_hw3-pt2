@@ -33,9 +33,8 @@ class PickNode(Node):
             self.get_logger().info('Waiting for planning scene service...')
 
         try:
-            self.scene = PlanningScene(self)
             self.get_logger().info("Loading planning scene from YAML...")
-            self.scene.load_planning_scene(self.scene_path)
+            self.interface.scene.load_planning_scene(self.scene_path)
         except Exception as e:
             self.get_logger().error(f"Failed to load file: {e}")
 
@@ -75,6 +74,9 @@ class PickNode(Node):
         #     last_pose.position.x = first_pose.position.x
         #     last_pose.position.y = -first_pose.position.y
         #     last_pose.position.z = grasp_pose.position.z
+        # else:
+        #     response.success = False
+        #     response.message = "Object to pick not found in the scene."
 
         first_pose = self.make_pose(0.3, -0.3, 0.5, 1.0, 0.0, 0.0, 0.0)
         grasp_pose = self.make_pose(0.3, -0.3, 0.08, 1.0, 0.0, 0.0, 0.0)
@@ -86,19 +88,17 @@ class PickNode(Node):
         await self.interface.robot_state.end_effector_pose()
         await self.interface.plan_cartesian_path(grasp_pose, execute=True)
         await self.interface.close_gripper()
-        self.scene.attach_object('object')
+        self.interface.scene.attach_object('object')
         await self.interface.robot_state.end_effector_pose()
         await self.interface.plan_cartesian_path(first_pose, execute=True)
         await self.interface.robot_state.end_effector_pose()
         await self.interface.plan_path_pose(last_pose, execute=True)
         await self.interface.open_gripper()
-        self.scene.detach_object('object')
+        self.interface.scene.detach_object('object')
 
         response.success = True
         response.message = "Pick and place sequence completed"
-        # else:
-        #     response.success = False
-        #     response.message = "Object to pick not found in the scene."
+        
         return response
 
 
