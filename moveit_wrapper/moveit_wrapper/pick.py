@@ -6,7 +6,7 @@ from geometry_msgs.msg import Pose
 
 from moveit_msgs.srv import GetPlanningScene
 
-from moveit_wrapper.motion_planning_interface import Interface
+from moveit_wrapper.motion_planning_interface import MotionPlanningInterface as Interface
 
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
