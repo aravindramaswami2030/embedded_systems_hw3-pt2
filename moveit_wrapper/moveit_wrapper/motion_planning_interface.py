@@ -11,7 +11,7 @@ class Interface:
         self.node = node
         self.robot_state = RobotState(node)
         self.scene = PlanningScene(node)
-        self.planner = MotionPlanner(node, self.robot_state)
+        self.planner = MotionPlanner(node, self.robot_state, self.scene)
         self.node.get_logger().info(" MoveIt Interface ready (Planner + Scene + Gripper)")
 
     # ---- Motion planning wrappers ----
