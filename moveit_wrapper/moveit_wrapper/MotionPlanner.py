@@ -543,9 +543,9 @@ class MotionPlanner():
         for j in gripper_joints:
             idx = goal_joint_state.name.index(j)
             if gripper_state == 'open':
-                goal_joint_state.position[idx] = 0.035
+                goal_joint_state.position[idx] = 0.03
             elif gripper_state == 'close':
-                goal_joint_state.position[idx] = 0.0
+                goal_joint_state.position[idx] = 0.0125
         goal_joint_dict = dict(zip(goal_joint_state.name,
                                    goal_joint_state.position))
         # execute gripper state
