@@ -1,5 +1,7 @@
 """Node to perform pick and place operations using MoveIt."""
 
+from ament_index_python import get_package_share_directory
+
 from example_interfaces.srv import Trigger
 
 from geometry_msgs.msg import Pose
@@ -7,8 +9,6 @@ from geometry_msgs.msg import Pose
 from moveit_msgs.srv import GetPlanningScene
 
 from moveit_wrapper.motion_planning_interface import MotionPlanningInterface as Interface
-
-from ament_index_python import get_package_share_directory
 
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
@@ -58,6 +58,8 @@ class PickNode(Node):
             GetPlanningScene.Request())
         scene = future.scene
 
+        found = False
+
         if scene is not None:
             self.get_logger().info('Planning scene retrieved.')
 
@@ -65,79 +67,86 @@ class PickNode(Node):
                 if obj.id == 'object':
                     self.get_logger().info('Found object to pick.')
                     obj_h = obj.primitives[0].dimensions[2]
+                    found = True
                     break
 
-            if obj is not None:
-                first_pose = Pose()
-                first_pose.position.x = obj.pose.position.x
-                first_pose.position.y = obj.pose.position.y
-                first_pose.position.z = obj_h + 0.1  # above object
-                first_pose.orientation.x = 1.0
-                first_pose.orientation.y = 0.0
-                first_pose.orientation.z = 0.0
-                first_pose.orientation.w = 0.0
+        if found:
+            dz_plus = 0.05  # above object
+            dz_minus = -0.02  # grasp pose
 
-                grasp_pose = Pose()
-                grasp_pose.position.x = obj.pose.position.x
-                grasp_pose.position.y = obj.pose.position.y
-                grasp_pose.position.z = obj_h - 0.02  # clear gripper
-                grasp_pose.orientation.x = 1.0
-                grasp_pose.orientation.y = 0.0
-                grasp_pose.orientation.z = 0.0
-                grasp_pose.orientation.w = 0.0
+            pose_10 = Pose()  # above object
+            pose_10.position.x = obj.pose.position.x
+            pose_10.position.y = obj.pose.position.y
+            pose_10.position.z = obj_h + dz_plus  # above object
+            pose_10.orientation.x = 1.0
+            pose_10.orientation.y = 0.0
+            pose_10.orientation.z = 0.0
+            pose_10.orientation.w = 0.0
 
-                prelast_pose = Pose()
-                prelast_pose.position.x = first_pose.position.x
-                prelast_pose.position.y = -first_pose.position.y
-                prelast_pose.position.z = first_pose.position.z
-                prelast_pose.orientation = first_pose.orientation
+            pose_20 = Pose()  # grasp pose
+            pose_20.position.x = pose_10.position.x
+            pose_20.position.y = pose_10.position.y
+            pose_20.position.z = obj_h + dz_minus  # clear gripper
+            pose_20.orientation = pose_10.orientation
 
-                last_pose = Pose()
-                last_pose.position.x = first_pose.position.x
-                last_pose.position.y = -first_pose.position.y
-                last_pose.position.z = grasp_pose.position.z
-                last_pose.orientation.x = 1.0
-                last_pose.orientation.y = 0.0
-                last_pose.orientation.z = 0.0
-                last_pose.orientation.w = 0.0
+            pose_30 = Pose()  # above destination
+            pose_30.position.x = pose_10.position.x
+            pose_30.position.y = -pose_10.position.y
+            pose_30.position.z = pose_10.position.z
+            pose_30.orientation = pose_10.orientation
+
+            pose_40 = Pose()  # destination
+            pose_40.position.x = pose_20.position.x
+            pose_40.position.y = -pose_20.position.y
+            pose_40.position.z = pose_20.position.z
+            pose_40.orientation = pose_20.orientation
+
+            # execution sequence
+            await self.interface.robot_state.end_effector_pose()
+            self.get_logger().info('moving to first pose')
+            await self.interface.plan_path_pose(pose_10, execute=True)
+            self.get_logger().info('at first pose')
+
+            await self.interface.open_gripper()
+            await self.interface.robot_state.end_effector_pose()
+
+            self.get_logger().info('moving to grasp pose')
+            await self.interface.plan_cartesian_path(pose_20, execute=True)
+            self.get_logger().info('at grasp pose')
+
+            self.get_logger().info('attaching object')
+            self.interface.scene.attach_object('object')
+            self.get_logger().info('object attached')
+
+            await self.interface.close_gripper()
+
+            self.get_logger().info('moving to first pose')
+            await self.interface.plan_path_pose(pose_10, execute=True)
+            self.get_logger().info('at first pose')
+
+            self.get_logger().info('moving to pre-last pose')
+            await self.interface.plan_path_pose(pose_30, execute=True)
+            self.get_logger().info('at pre-last pose')
+
+            await self.interface.robot_state.end_effector_pose()
+            self.get_logger().info('moving to grasp pose')
+            await self.interface.plan_path_pose(pose_40, execute=True)
+
+            await self.interface.open_gripper()
+
+            self.get_logger().info('detaching object')
+            self.interface.scene.detach_object('object')
+            self.get_logger().info('object detached')
+
+            file_path = get_package_share_directory('moveit_wrapper') + '/config/sample_config.yaml'
+
+            response.success = True
+            response.message = 'Pick and place sequence completed'
+
         else:
-            # add parameter retrieval
-            first_pose = self.make_pose(0.3, -0.2, 0.5, 1.0, 0.0, 0.0, 0.0)
-            grasp_pose = self.make_pose(0.3, -0.2, 0.08, 1.0, 0.0, 0.0, 0.0)
-            last_pose = self.make_pose(0.3, 0.3, 0.2, 1.0, 0.0, 0.0, 0.0)
-
-        await self.interface.robot_state.end_effector_pose()
-        self.get_logger().info('moving to first pose')
-        await self.interface.plan_path_pose(first_pose, execute=True)
-        self.get_logger().info('at first pose')
-        await self.interface.open_gripper()
-        await self.interface.robot_state.end_effector_pose()
-        self.get_logger().info('moving to grasp pose')
-        await self.interface.plan_cartesian_path(grasp_pose, execute=True)
-        self.get_logger().info('at grasp pose')
-        self.get_logger().info('attaching object')
-        self.interface.scene.attach_object('object')
-        self.get_logger().info('object attached')
-        await self.interface.close_gripper()
-
-        self.get_logger().info('moving to first pose')
-        await self.interface.plan_path_pose(first_pose, execute=True)
-        self.get_logger().info('at first pose')
-
-        self.get_logger().info('moving to pre-last pose')
-        await self.interface.plan_path_pose(prelast_pose, execute=True)
-        self.get_logger().info('at pre-last pose')
-
-        await self.interface.robot_state.end_effector_pose()
-        self.get_logger().info('moving to grasp pose')
-        await self.interface.plan_path_pose(last_pose, execute=True)
-        self.get_logger().info('detaching object')
-        await self.interface.open_gripper()
-        self.interface.scene.detach_object('object')
-        self.get_logger().info('object detached')
-        file_path = get_package_share_directory('moveit_wrapper') + '/config/sample_config.yaml'
-        response.success = True
-        response.message = 'Pick and place sequence completed'
+            self.get_logger().error('Failed to retrieve planning scene.')
+            response.success = False
+            response.message = 'Failed to retrieve planning scene.'
         return response
 
 

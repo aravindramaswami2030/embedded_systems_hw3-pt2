@@ -66,12 +66,11 @@ class PlanningScene:
         attached_object = AttachedCollisionObject()
         attached_object.link_name = 'fer_hand_tcp'
         attached_object.object = box_object
+        attached_object.touch_links = ['fer_hand',
+                                       'fer_leftfinger',
+                                       'fer_rightfinger']
         attached_object.object.operation = CollisionObject.ADD
-        attached_object.touch_links = [
-            'fer_hand',
-            'fer_leftfinger',
-            'fer_rightfinger'
-        ]
+
         # remove from CollisionObject
         removed_object = CollisionObject()
         removed_object.id = name
