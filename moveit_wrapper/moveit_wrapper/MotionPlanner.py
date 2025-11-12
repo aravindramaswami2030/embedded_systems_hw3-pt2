@@ -3,11 +3,9 @@ from pathlib import Path
 import pickle
 from typing import Optional
 
-from geometry_msgs.msg import Pose, PoseStamped, Vector3
-
-from trajectory_msgs.msg import JointTrajectoryPoint
-
 from builtin_interfaces.msg import Duration
+
+from geometry_msgs.msg import Pose, PoseStamped, Vector3
 
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
@@ -28,6 +26,8 @@ from moveit_msgs.srv import GetCartesianPath, GetCartesianPath_Response
 from moveit_wrapper.planning_scene import PlanningScene as frPlanningScene
 from moveit_wrapper.robot_state import RobotState as frRobotState
 
+import numpy as np
+
 from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
@@ -36,16 +36,47 @@ from sensor_msgs.msg import JointState
 
 from shape_msgs.msg import SolidPrimitive
 
-import yaml
+from trajectory_msgs.msg import JointTrajectoryPoint
 
-import numpy as np
+import yaml
 
 
 class MotionPlanner():
-    """Motion Planner class."""
+    """
+    Motion Planner Node.
+
+    SERVICE CLIENTS
+    ---------------
+    compute_cartesian_path (moveit_msgs/msg/GetCartesianPath) - generate \
+    cartesian path from a list of waypoints
+
+    ACTION CLIENTS
+    --------------
+    move_action (moveit_msgs/action/MoveGroup) - plans a path (joint or pose)
+    from start configuration to end configuration
+    execute_trajectory (moveit_msgs/action/ExecuteTrajectory) - executes a \
+    trajectory
+
+    """
 
     def __init__(self, node: Node, fr_robot_state: frRobotState,
                  fr_planning_scene: frPlanningScene):
+        """
+        Initialize the motion planning interface with necessary ROS components.
+
+        Parameters
+        ----------
+        node : rclpy/node/Node
+            The ROS 2 node instance used to create the action and service \
+            clients
+        fr_robot_state : moveit_wrapper/RobotState
+            Custom object that represents the current robot state \
+            (joint angles, ...).
+        fr_planning_scene : moveit_wrapper/PlanningScene
+            Custom object managing the planning scene that includes
+            the  collision objects and attached collision objects
+
+        """
         self.node = node
         self.fr_robot_state = fr_robot_state
         self.fr_planning_scene = fr_planning_scene
@@ -183,7 +214,8 @@ class MotionPlanner():
                 joint_vals.append(joint_val)
             # construct joint states
             start_joint_state = JointState()
-            start_joint_state.header.stamp = self.node.get_clock().now().to_msg()
+            start_joint_state.header.stamp = (self.node.get_clock().now()
+                                              .to_msg())
             start_joint_state.header.frame_id = 'base'
             start_joint_state.name = joint_names
             start_joint_state.position = joint_vals
@@ -519,51 +551,6 @@ class MotionPlanner():
 
         return plan_result
 
-    async def set_gripper2(self, gripper_state: str,
-                          ) -> MotionPlanResponse:
-        """
-        Command the gripper to either open or close.
-
-        This asynchronous method sends a command to either open
-        or close the gripper.
-
-        Parameters
-        ----------
-        gripper_state : str
-            The desired state for the gripper. Currently, only
-            'open' or 'close' are supported.
-
-        Returns
-        -------
-        MotionPlanResponse
-            An object detailing the result of the gripper movement command,
-            including whether the action was successful.
-
-        """
-        while self.fr_robot_state.current_joint_state is None:
-            pass
-
-        goal_joint_state = self.fr_robot_state.current_joint_state
-        # set gripper state
-        gripper_joints = ['fer_finger_joint1', 'fer_finger_joint2']
-        for j in gripper_joints:
-            idx = goal_joint_state.name.index(j)
-            if gripper_state == 'open':
-                goal_joint_state.position[idx] = 0.03
-            elif gripper_state == 'close':
-                self.node.get_logger().info("gripper is closing")
-                goal_joint_state.position[idx] = 0.02
-        goal_joint_dict = dict(zip(goal_joint_state.name,
-                                   goal_joint_state.position))
-        # execute gripper state
-        self.node.get_logger().info("gripper is closing - path sent")
-        result = await self.plan_path_joint(goal_joint_dict,
-                                            save=False,
-                                            execute=True,
-                                            group_name='hand')
-        self.node.get_logger().info("gripper is closing - path acceoted")
-        return result
-
     # Methods to save and inspect a plan
 
     def save_plan(self, plan_request: MotionPlanResponse |
@@ -691,10 +678,22 @@ class MotionPlanner():
         # write new data to the file
         with open(config_path, 'w') as f:
             yaml.safe_dump(all_configs, f)
-    
+
     async def set_gripper(self, gripper_state: str) -> MoveItErrorCodes:
         """
-        Command the gripper to either open or close via a trajectory.
+        Set the state of the robotic gripper to open or closed.
+
+        Parameters
+        ----------
+        gripper_state : str
+            The desired state of the gripper. Expected values are "open" \
+            or "closed".
+
+        Returns
+        -------
+        MoveItErrorCodes
+            An enum indicating the success or failure of the gripper operation.
+
         """
         while self.fr_robot_state.current_joint_state is None:
             pass
@@ -702,14 +701,15 @@ class MotionPlanner():
         current_state = self.fr_robot_state.current_joint_state
         joint_names = ['fer_finger_joint1', 'fer_finger_joint2']
         # get the starting joint position
-        current_positions = [current_state.position[current_state.name.index(j)] for j in joint_names]
+        current_positions = [current_state.position[current_state.name.index(j)]
+                             for j in joint_names]
 
         if gripper_state == 'open':
             goal = 0.03
         elif gripper_state == 'close':
             goal = 0.01
         else:
-            self.node.get_logger().warn(f"Unknown gripper state '{gripper_state}', skipping command.")
+            self.node.get_logger().warn(f'unknown command {gripper_state}')
             return MoveItErrorCodes(val=MoveItErrorCodes.FAILURE)
 
         traj = RobotTrajectory()
@@ -717,16 +717,16 @@ class MotionPlanner():
 
         # generate gripper trajectory itself
         duration_sec = 1.0
-        num_points = 10  
+        num_points = 10
         positions = np.linspace(current_positions[0], goal, num_points)
         vel = 0.02
         acceleration = 0
-
+        # generate gripper trajectory based on interpolated finger positions
         traj_points = []
         for i in range(num_points):
             traj_points.append(
                 JointTrajectoryPoint(
-                    # ensure gripper moves symmetrically 
+                    # ensure gripper moves symmetrically
                     positions=[positions[i], positions[i]],
                     velocities=[vel, vel],
                     accelerations=[acceleration, acceleration],
@@ -734,7 +734,6 @@ class MotionPlanner():
                                              nanosec=int((duration_sec/num_points) * i * 1e9))
                 )
             )
-
         traj.joint_trajectory.points = traj_points
         result = await self.execute_trajectory(traj)
         return result
