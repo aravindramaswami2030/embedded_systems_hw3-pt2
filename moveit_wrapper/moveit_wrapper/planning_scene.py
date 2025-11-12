@@ -15,7 +15,13 @@ class PlanningScene:
     """Planning scene class."""
 
     def __init__(self, node: Node):
-        """Init."""
+        """
+        Initialize PlanningScene.
+
+        Parameters:
+        ----------
+            node (Node): ROS2 node that owns this planning scene.
+        """
         self.node = node
         self.objects = {}
         self.attached_objects = {}
@@ -28,12 +34,19 @@ class PlanningScene:
             AttachedCollisionObject,
             'attached_collision_object', 10)
 
-    def add_box(self, name, pose, dimensions):
-        """Add a box to the planning scene."""
+    def add_box(self, name: str, pose: Pose, dimensions: list[float]):
+        """
+        Add a box to the planning scene.
+
+        Parameters:
+        ----------
+            name (str): Name of the box.
+            pose (Pose): Pose of the box.
+            dimensions (list): Dimensions of the box [x, y, z].
+        """
         box = SolidPrimitive()
         box.type = SolidPrimitive.BOX
         box.dimensions = dimensions
-        # box.pose = pose
 
         new_co = CollisionObject()
         new_co.id = name
@@ -43,23 +56,32 @@ class PlanningScene:
         new_co.operation = CollisionObject.ADD
         self.objects_publisher.publish(new_co)
 
-        # update dict
-        self.objects[name] = new_co
+        self.objects[name] = new_co  # update dict
         self.node.get_logger().info(f'Added {name} to planning scene.')
 
-    def remove_box(self, name):
-        """Remove box from the planning scene."""
+    def remove_box(self, name: str):
+        """
+        Remove box from the planning scene.
+
+        Parameters:
+        ----------
+            name (str): Name of the box.
+        """
         remove_co = CollisionObject()
         remove_co.id = name
         remove_co.operation = CollisionObject.REMOVE
         self.objects_publisher.publish(remove_co)
 
-        # update dict
-        del self.objects[name]
+        del self.objects[name]  # update dict
         self.node.get_logger().info(f'Removed {name} from planning scene.')
 
-    def attach_object(self, name):
-        """Attach an object to a link."""
+    def attach_object(self, name: str):
+        """
+        Attach an object to a link.
+        Parameters:
+        ----------
+            name (str): Name of the object.
+        """
         box_object = self.objects[name]
 
         # add to AttachedCollisionObject
@@ -85,8 +107,14 @@ class PlanningScene:
         del self.objects[name]
         self.node.get_logger().info(f'Attached {name} to end-effector.')
 
-    def detach_object(self, name):
-        """Detach an object from a link."""
+    def detach_object(self, name: str):
+        """
+        Detach an object from a link.
+
+        Parameters:
+        ----------
+            name (str): Name of the object.
+        """
         attached_object = self.attached_objects[name]
 
         # add to CollisionObject
@@ -107,8 +135,14 @@ class PlanningScene:
         del self.attached_objects[name]
         self.node.get_logger().info(f'Detached {name} from end-effector.')
 
-    def load_planning_scene(self, scene_path):
-        """Load a planning scene from a yaml file."""
+    def load_planning_scene(self, scene_path: str):
+        """
+        Load a planning scene from a yaml file.
+
+        Parameters:
+        ----------
+            scene_path (str): Path to the yaml file.
+        """
         with open(scene_path, 'r') as file:
             scene_yaml = yaml.safe_load(file)
             for box in scene_yaml.get('boxes', []):
