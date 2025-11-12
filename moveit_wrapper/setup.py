@@ -32,7 +32,7 @@ setup(
     zip_safe=True,
     maintainer='saifahmadgit',
     maintainer_email='saif.ahmad98745@gmail.com',
-    description='TODO: Package description',
+    description='franka robot moveit wrapper for pick and place',
     license='Apache-2.0',
     extras_require={
         'test': [

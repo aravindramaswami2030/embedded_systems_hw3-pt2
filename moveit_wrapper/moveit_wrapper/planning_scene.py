@@ -78,6 +78,7 @@ class PlanningScene:
     def attach_object(self, name: str):
         """
         Attach an object to a link.
+
         Parameters:
         ----------
             name (str): Name of the object.
