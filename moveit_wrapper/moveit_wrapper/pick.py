@@ -64,13 +64,14 @@ class PickNode(Node):
             for obj in scene.world.collision_objects:
                 if obj.id == 'object':
                     self.get_logger().info('Found object to pick.')
+                    obj_h = obj.primitives[0].dimensions[2]
                     break
 
             if obj is not None:
                 first_pose = Pose()
                 first_pose.position.x = obj.pose.position.x
                 first_pose.position.y = obj.pose.position.y
-                first_pose.position.z = 0.5
+                first_pose.position.z = obj_h + 0.1  # above object
                 first_pose.orientation.x = 1.0
                 first_pose.orientation.y = 0.0
                 first_pose.orientation.z = 0.0
@@ -79,12 +80,17 @@ class PickNode(Node):
                 grasp_pose = Pose()
                 grasp_pose.position.x = obj.pose.position.x
                 grasp_pose.position.y = obj.pose.position.y
-                dz = obj.primitives[0].dimensions[2]
-                grasp_pose.position.z = dz - 0.02  # clear gripper
+                grasp_pose.position.z = obj_h - 0.02  # clear gripper
                 grasp_pose.orientation.x = 1.0
                 grasp_pose.orientation.y = 0.0
                 grasp_pose.orientation.z = 0.0
                 grasp_pose.orientation.w = 0.0
+
+                prelast_pose = Pose()
+                prelast_pose.position.x = first_pose.position.x
+                prelast_pose.position.y = -first_pose.position.y
+                prelast_pose.position.z = first_pose.position.z
+                prelast_pose.orientation = first_pose.orientation
 
                 last_pose = Pose()
                 last_pose.position.x = first_pose.position.x
@@ -113,6 +119,15 @@ class PickNode(Node):
         self.interface.scene.attach_object('object')
         self.get_logger().info('object attached')
         await self.interface.close_gripper()
+
+        self.get_logger().info('moving to first pose')
+        await self.interface.plan_path_pose(first_pose, execute=True)
+        self.get_logger().info('at first pose')
+
+        self.get_logger().info('moving to pre-last pose')
+        await self.interface.plan_path_pose(prelast_pose, execute=True)
+        self.get_logger().info('at pre-last pose')
+
         await self.interface.robot_state.end_effector_pose()
         self.get_logger().info('moving to grasp pose')
         await self.interface.plan_path_pose(last_pose, execute=True)

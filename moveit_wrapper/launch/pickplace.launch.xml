@@ -5,7 +5,10 @@
     <arg name="use_rviz" value="true"/>
   </include>
 
-  <node if="$(not $(var demo))" pkg="rviz2" exec="rviz2" name="rviz2" output="screen"/>
+  <include unless="$(var demo)" file="$(find-pkg-share franka_fer_moveit_config)/launch/moveit_rviz.launch.py">
+    <arg name="use_rviz" value="true"/>
+    <arg name="robot_ip" value="panda0.robot" />
+  </include>
    
 
   <node pkg="moveit_wrapper"
