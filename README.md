@@ -1,8 +1,8 @@
 
-# ME495 Embedded Systems Homework 2
+# ME495 Embedded Systems Homework 4 Part 2
 Authors: Aravind, Saif, Rob, Florian
 
-This package allows you to pick up an object and place it at a different location, using a Franka robot. This taks can be done in a simulation or on a real robot.
+This package allows you to pick up an object and place it at a different location, using a Franka robot. It is possible to add obstacles, the robot will plan accordingly. This task can be done in a simulation or on a real robot.
 
 ## Quickstart
 
@@ -25,7 +25,7 @@ ros2 launch moveit_wrapper pickplace.launch.xml demo:=True
 ros2 service call /execute_activity example_interfaces/srv/Trigger
 
 Note:
-The location of the object and its destination can be modified. Their definition lives under config/myscene.yaml
+The initial pose of the object and its destination can be modified. Same applied to the obstacle. Their definition lives under config/myscene.yaml
 
 ## Real world:
 
