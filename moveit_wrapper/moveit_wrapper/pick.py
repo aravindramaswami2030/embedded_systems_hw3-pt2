@@ -121,9 +121,6 @@ class PickNode(Node):
         self.interface.scene.detach_object('object')
         self.get_logger().info('object detached')
         file_path = get_package_share_directory('moveit_wrapper') + '/config/sample_config.yaml'
-        self.get_logger().info('moving home')
-        await self.interface.plan_path_named_pose(None,file_path, 'home', False, True)
-        self.get_logger().info('at home')
         response.success = True
         response.message = 'Pick and place sequence completed'
         return response
