@@ -18,9 +18,10 @@ class PlanningScene:
         """
         Initialize PlanningScene.
 
-        Parameters:
-        ----------
-            node (Node): ROS2 node that owns this planning scene.
+        Args:
+        ----
+        node (Node): ROS2 node that owns this planning scene.
+
         """
         self.node = node
         self.objects = {}
@@ -38,11 +39,12 @@ class PlanningScene:
         """
         Add a box to the planning scene.
 
-        Parameters:
-        ----------
-            name (str): Name of the box.
-            pose (Pose): Pose of the box.
-            dimensions (list): Dimensions of the box [x, y, z].
+        Args:
+        ----
+        name (str): Name of the box.
+        pose (Pose): Pose of the box.
+        dimensions (list of float): Dimensions of the box [x, y, z].
+
         """
         box = SolidPrimitive()
         box.type = SolidPrimitive.BOX
@@ -63,9 +65,10 @@ class PlanningScene:
         """
         Remove box from the planning scene.
 
-        Parameters:
-        ----------
-            name (str): Name of the box.
+        Args:
+        ----
+        name (str): Name of the box.
+
         """
         remove_co = CollisionObject()
         remove_co.id = name
@@ -79,9 +82,10 @@ class PlanningScene:
         """
         Attach an object to a link.
 
-        Parameters:
-        ----------
-            name (str): Name of the object.
+        Args:
+        ----
+        name (str): Name of the object.
+
         """
         box_object = self.objects[name]
 
@@ -112,9 +116,10 @@ class PlanningScene:
         """
         Detach an object from a link.
 
-        Parameters:
-        ----------
-            name (str): Name of the object.
+        Args:
+        ----
+        name (str): Name of the object.
+
         """
         attached_object = self.attached_objects[name]
 
@@ -140,9 +145,10 @@ class PlanningScene:
         """
         Load a planning scene from a yaml file.
 
-        Parameters:
-        ----------
-            scene_path (str): Path to the yaml file.
+        Args:
+        ----
+        scene_path (str): Path to the yaml file.
+
         """
         with open(scene_path, 'r') as file:
             scene_yaml = yaml.safe_load(file)
