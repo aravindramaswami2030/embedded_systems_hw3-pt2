@@ -111,7 +111,7 @@ class PickNode(Node):
         await self.interface.plan_path_pose(last_pose, execute=True)
         await self.interface.open_gripper()
         self.interface.scene.detach_object('object')
-
+        # test change
         response.success = True
         response.message = 'Pick and place sequence completed'
         return response
