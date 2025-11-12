@@ -101,21 +101,29 @@ class PickNode(Node):
             last_pose = self.make_pose(0.3, 0.3, 0.2, 1.0, 0.0, 0.0, 0.0)
 
         await self.interface.robot_state.end_effector_pose()
+        self.get_logger().info('moving to first pose')
         await self.interface.plan_path_pose(first_pose, execute=True)
+        self.get_logger().info('at first pose')
         #await self.interface.open_gripper()
         await self.interface.robot_state.end_effector_pose()
+        self.get_logger().info('moving to grasp pose')
         await self.interface.plan_cartesian_path(grasp_pose, execute=True)
+        self.get_logger().info('at grasp pose')
         #await self.interface.close_gripper()
+        self.get_logger().info('attaching object')
         self.interface.scene.attach_object('object')
+        self.get_logger().info('object attached')
         await self.interface.robot_state.end_effector_pose()
-        await self.interface.plan_cartesian_path(first_pose, execute=True)
-        await self.interface.robot_state.end_effector_pose()
+        self.get_logger().info('moving to grasp pose')
         await self.interface.plan_path_pose(last_pose, execute=True)
+        self.get_logger().info('detaching object')
         #await self.interface.open_gripper()
         self.interface.scene.detach_object('object')
+        self.get_logger().info('object detached')
         file_path = get_package_share_directory('moveit_wrapper') + '/config/sample_config.yaml'
+        self.get_logger().info('moving home')
         await self.interface.plan_path_named_pose(None,file_path, 'home', False, True)
-        
+        self.get_logger().info('at home')
         response.success = True
         response.message = 'Pick and place sequence completed'
         return response
