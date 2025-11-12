@@ -27,8 +27,8 @@ boxes:
         z: 0.0
         w: 1.0
     dimensions:
-      x: 0.023
-      y: 0.023
+      x: 0.01
+      y: 0.01
       z: 0.1
   - name: obstacle
     pose:
