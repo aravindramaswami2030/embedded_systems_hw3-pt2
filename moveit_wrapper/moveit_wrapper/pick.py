@@ -1,6 +1,4 @@
-"""Node to perform pick and place operations using MoveIt."""
-
-from ament_index_python import get_package_share_directory
+"""Node to perform pick and place operations using MoveIt"""
 
 from example_interfaces.srv import Trigger
 
@@ -8,7 +6,9 @@ from geometry_msgs.msg import Pose
 
 from moveit_msgs.srv import GetPlanningScene
 
-from moveit_wrapper.motion_planning_interface import MotionPlanningInterface as Interface
+from moveit_wrapper.motion_planning_interface import (
+    MotionPlanningInterface as Interface,
+)
 
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
@@ -16,7 +16,18 @@ from rclpy.node import Node
 
 
 class PickNode(Node):
-    """Node to perform pick and place operations using MoveIt."""
+    """
+    Node to perform pick and place operations using MoveIt.
+
+    This node uses a service call /pick to make the franka arm
+    go to a known position and pick an object of and
+    place it to a defined destination
+
+    Service server
+    --------------
+    pick : example_interfaces/srv/Trigger
+
+    """
 
     def __init__(self):
         """Initialize the PickNode."""
@@ -29,7 +40,9 @@ class PickNode(Node):
         self.get_logger().info('PickNode initialized, service /pick ready.')
 
         self.declare_parameter('scene_file', '')
-        self.scene_path = self.get_parameter('scene_file').get_parameter_value().string_value
+        self.scene_path = self.get_parameter('scene_file') \
+        .get_parameter_value().string_value
+
         self.get_logger().info(f'Using scene file: {self.scene_path}')
 
         self.get_scene = self.create_client(GetPlanningScene,
@@ -137,9 +150,6 @@ class PickNode(Node):
             self.get_logger().info('detaching object')
             self.interface.scene.detach_object('object')
             self.get_logger().info('object detached')
-
-            file_path = get_package_share_directory('moveit_wrapper') + '/config/sample_config.yaml'
-
             response.success = True
             response.message = 'Pick and place sequence completed'
 
