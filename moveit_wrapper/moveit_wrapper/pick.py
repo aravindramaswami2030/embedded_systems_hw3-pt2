@@ -8,6 +8,8 @@ from moveit_msgs.srv import GetPlanningScene
 
 from moveit_wrapper.motion_planning_interface import MotionPlanningInterface as Interface
 
+from ament_index_python import get_package_share_directory
+
 import rclpy
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.node import Node
@@ -111,7 +113,9 @@ class PickNode(Node):
         await self.interface.plan_path_pose(last_pose, execute=True)
         await self.interface.open_gripper()
         self.interface.scene.detach_object('object')
-        # test change
+        file_path = get_package_share_directory('moveit_wrapper') + '/config/sample_config.yaml'
+        await self.interface.plan_path_named_pose(None,file_path, 'home', False, True)
+        
         response.success = True
         response.message = 'Pick and place sequence completed'
         return response
