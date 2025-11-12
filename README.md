@@ -19,10 +19,12 @@ This package allows you to pick up an object and place it at a different locatio
 ## Simulation:
 
 1. To launch the simulation, run the following command:
-`ros2 launch moveit_wrapper pickplace.launch.xml demo:=True`
+
+    `ros2 launch moveit_wrapper pickplace.launch.xml demo:=True`
 
 2. To start the task:
-`ros2 service call /execute_activity example_interfaces/srv/Trigger`
+
+    `ros2 service call /execute_activity example_interfaces/srv/Trigger`
 
 Note:
 The initial pose of the object and its destination can be modified. Same applied to the obstacle. Their definition lives under config/myscene.yaml
