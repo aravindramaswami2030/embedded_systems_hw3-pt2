@@ -4,7 +4,7 @@ from example_interfaces.srv import Trigger
 
 from geometry_msgs.msg import Pose
 
-from moveit_wrapper.motion_planning_interface import Interface
+from moveit_wrapper.motion_planning_interface import MotionPlanningInterface
 from moveit_wrapper.planning_scene import PlanningScene
 
 import rclpy
@@ -28,7 +28,7 @@ class Test(Node):
         self.get_logger().info(f'Using scene file: {self.scene_path}')
 
         # --- Initialize MoveIt interface (planner + scene + gripper)
-        self.interface = Interface(self)
+        self.interface = MotionPlanningInterface(self)
         self.planned_result = None
 
         # --- Create services

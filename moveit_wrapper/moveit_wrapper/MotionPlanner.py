@@ -5,6 +5,10 @@ from typing import Optional
 
 from geometry_msgs.msg import Pose, PoseStamped, Vector3
 
+from trajectory_msgs.msg import JointTrajectoryPoint
+
+from builtin_interfaces.msg import Duration
+
 from moveit_msgs.action import ExecuteTrajectory, MoveGroup
 from moveit_msgs.msg import (
     BoundingVolume,
@@ -33,6 +37,8 @@ from sensor_msgs.msg import JointState
 from shape_msgs.msg import SolidPrimitive
 
 import yaml
+
+import numpy as np
 
 
 class MotionPlanner():
@@ -513,7 +519,7 @@ class MotionPlanner():
 
         return plan_result
 
-    async def set_gripper(self, gripper_state: str,
+    async def set_gripper2(self, gripper_state: str,
                           ) -> MotionPlanResponse:
         """
         Command the gripper to either open or close.
@@ -545,14 +551,17 @@ class MotionPlanner():
             if gripper_state == 'open':
                 goal_joint_state.position[idx] = 0.03
             elif gripper_state == 'close':
-                goal_joint_state.position[idx] = 0.01
+                self.node.get_logger().info("gripper is closing")
+                goal_joint_state.position[idx] = 0.02
         goal_joint_dict = dict(zip(goal_joint_state.name,
                                    goal_joint_state.position))
         # execute gripper state
+        self.node.get_logger().info("gripper is closing - path sent")
         result = await self.plan_path_joint(goal_joint_dict,
                                             save=False,
                                             execute=True,
                                             group_name='hand')
+        self.node.get_logger().info("gripper is closing - path acceoted")
         return result
 
     # Methods to save and inspect a plan
@@ -682,6 +691,53 @@ class MotionPlanner():
         # write new data to the file
         with open(config_path, 'w') as f:
             yaml.safe_dump(all_configs, f)
+    
+    async def set_gripper(self, gripper_state: str) -> MoveItErrorCodes:
+        """
+        Command the gripper to either open or close via a trajectory.
+        """
+        while self.fr_robot_state.current_joint_state is None:
+            pass
+
+        current_state = self.fr_robot_state.current_joint_state
+        joint_names = ['fer_finger_joint1', 'fer_finger_joint2']
+        # get the starting joint position
+        current_positions = [current_state.position[current_state.name.index(j)] for j in joint_names]
+
+        if gripper_state == 'open':
+            goal = 0.03
+        elif gripper_state == 'close':
+            goal = 0.01
+        else:
+            self.node.get_logger().warn(f"Unknown gripper state '{gripper_state}', skipping command.")
+            return MoveItErrorCodes(val=MoveItErrorCodes.FAILURE)
+
+        traj = RobotTrajectory()
+        traj.joint_trajectory.joint_names = joint_names
+
+        # generate gripper trajectory itself
+        duration_sec = 1.0
+        num_points = 10  
+        positions = np.linspace(current_positions[0], goal, num_points)
+        vel = 0.02
+        acceleration = 0
+
+        traj_points = []
+        for i in range(num_points):
+            traj_points.append(
+                JointTrajectoryPoint(
+                    # ensure gripper moves symmetrically 
+                    positions=[positions[i], positions[i]],
+                    velocities=[vel, vel],
+                    accelerations=[acceleration, acceleration],
+                    time_from_start=Duration(sec=0,
+                                             nanosec=int((duration_sec/num_points) * i * 1e9))
+                )
+            )
+
+        traj.joint_trajectory.points = traj_points
+        result = await self.execute_trajectory(traj)
+        return result
 
     async def execute_trajectory(self, traj: RobotTrajectory
                                  ) -> MoveItErrorCodes:
