@@ -30,16 +30,19 @@ The initial pose of the object and its destination can be modified. Same applied
 ## Real world:
 
 1. SSH onto the robot station and run the command:
-`ros2 launch franka_fer_moveit_config real.launch.py use_rviz:=false robot_ip:=panda0.robot`
+
+    `ros2 launch franka_fer_moveit_config real.launch.py use_rviz:=false robot_ip:=panda0.robot`
 
 2. On your computer, run the command:
-`ros2 launch moveit_wrapper pickplace.launch.xml demo:=False`
+
+    `ros2 launch moveit_wrapper pickplace.launch.xml demo:=False`
 
 3. To start the task:
-`ros2 service call /execute_activity example_interfaces/srv/Trigger`
+
+    `ros2 service call /execute_activity example_interfaces/srv/Trigger`
 
 
-# Additional command for testing:
+## Additional command for testing:
 
 `ros2 service call /go_home example_interfaces/srv/Trigger`
 
