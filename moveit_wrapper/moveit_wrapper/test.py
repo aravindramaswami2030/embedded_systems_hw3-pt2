@@ -12,7 +12,39 @@ from rclpy.node import Node
 
 
 class Test(Node):
-    """Test node for MoveIt wrapper functionalities."""
+    """
+    Test node for MoveIt wrapper functionalities.
+
+    SERVICES
+    --------
+    execute_activity (example_interfaces/srv/Trigger) - Executes
+    a planned trajectory
+
+    go_home (example_interfaces/srv/Trigger) - Robot will
+    move back to home position
+
+    open_gripper (example_interfaces/srv/Trigger) - Robot will
+    open its gripper
+
+    close_gripper (example_interfaces/srv/Trigger) - Robot will
+    close its gripper
+
+    plan_pose (example_interfaces/srv/Trigger) - Robot will
+    plan a pose based path
+
+    plan_cartesian (example_interfaces/srv/Trigger) - Robot will
+    plan a cartesian path
+
+    plan_scene (example_interfaces/srv/Trigger) - Load in
+    a scene into the world
+
+    attach_object (example_interfaces/srv/Trigger) - Attach
+    collision object
+
+    detach_object (example_interfaces/srv/Trigger) - Detach
+    collision object
+
+    """
 
     def __init__(self):
         """Initialize the Test node."""
@@ -142,7 +174,8 @@ class Test(Node):
 
         if plan_result and getattr(plan_result, 'fraction', 0.0) > 0.7:
             response.success = True
-            response.message = f'Cartesian plan successful with fraction {plan_result.fraction:.2f}'
+            response.message = f'Cartesian plan successful with fraction \
+                            {plan_result.fraction:.2f}'
             self.get_logger().info(response.message)
         else:
             response.success = False
