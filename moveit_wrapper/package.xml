@@ -13,6 +13,12 @@
   <test_depend>ament_xmllint</test_depend>
   <test_depend>python3-pytest</test_depend>
   <test_depend>launch</test_depend>
+  <test_depend>moveit_msgs</test_depend>
+  <test_depend>launch_ros</test_depend>
+  <test_depend>launch_testing</test_depend>
+  <test_depend>unittest</test_depend>
+  <test_depend>pytest</test_depend>
+  <test_depend>asyncio</test_depend>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
@@ -27,13 +33,6 @@
   <exec_depend>pathlib</exec_depend>
   <exec_depend>pickle</exec_depend>
   <exec_depend>typing</exec_depend>
-  <exec_depend>asyncio</exec_depend>
-  <exec_depend>launch</exec_depend>
-  <exec_depend>moveit_msgs</exec_depend>
-  <exec_depend>launch_ros</exec_depend>
-  <exec_depend>launch_testing</exec_depend>
-  <exec_depend>unittest</exec_depend>
-  <exec_depend>pytest</exec_depend>
   
   <build_depend>python3-numpy</build_depend>
 
