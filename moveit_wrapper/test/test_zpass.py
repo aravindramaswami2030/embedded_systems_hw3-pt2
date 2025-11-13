@@ -1,19 +1,28 @@
-import unittest
-import pytest
-from launch import LaunchDescription
-from launch_testing.actions import ReadyToTest
-from moveit_wrapper.motion_planning_interface import MotionPlanningInterface
-from geometry_msgs.msg import Pose
-from launch.actions import IncludeLaunchDescription
-from launch.substitutions import PathJoinSubstitution
-from launch_ros.substitutions import FindPackageShare
-from launch.launch_description_sources import PythonLaunchDescriptionSource
-from time import sleep
+"""Tests for MoveItWrapper motion planning interface - passing tests."""
 
 import asyncio
-import rclpy
+from time import sleep
+import unittest
+
+from geometry_msgs.msg import Pose
+
+from launch import LaunchDescription
+from launch.actions import IncludeLaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import PathJoinSubstitution
+
+from launch_ros.substitutions import FindPackageShare
+
+from launch_testing.actions import ReadyToTest
 
 from moveit_msgs.msg import MoveItErrorCodes
+
+from moveit_wrapper.motion_planning_interface import MotionPlanningInterface
+
+import pytest
+
+import rclpy
+
 
 # Mark the launch description generation as a rostest
 # Also, it's called generate_test_description() for a test
@@ -21,7 +30,6 @@ from moveit_msgs.msg import MoveItErrorCodes
 @pytest.mark.rostest
 def generate_test_description():
     """Launch the Franka demo (headless) for integration tests."""
-
     franka_demo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             PathJoinSubstitution([
@@ -39,18 +47,20 @@ def generate_test_description():
         ReadyToTest(),
     ])
 
+
 class TestPosition(unittest.TestCase):
+    """Test that planning to a reachable pose succeeds as expected."""
 
     @classmethod
     def setUpClass(cls):
-        """Runs one time, when the testcase is loaded"""
+        """Run one time, when the testcase is loaded."""
         rclpy.init()
         cls._loop = asyncio.new_event_loop()
         asyncio.set_event_loop(cls._loop)
 
     @classmethod
     def tearDownClass(cls):
-        """ Runs one time, when testcase is unloaded"""
+        """Run one time, when testcase is unloaded."""
         rclpy.shutdown()
 
     def setUp(self):
@@ -63,11 +73,11 @@ class TestPosition(unittest.TestCase):
             rclpy.spin_once(self.node)
 
     def tearDown(self):
-        """Runs after every test"""
+        """Run after every test."""
         self.node.destroy_node()
 
     def _await(self, coro):
-        """Run a coroutine using the ROS global executor and return its result."""
+        """Run a coroutine using the ROS global executor."""
         ex = rclpy.get_global_executor()
         future = ex.create_task(coro)
         rclpy.spin_until_future_complete(self.node, future, executor=ex)
@@ -87,5 +97,5 @@ class TestPosition(unittest.TestCase):
         result = self._await(self.mpi.plan_path_pose(goal_pose=object_pose))
 
         assert result.error_code.val == MoveItErrorCodes.SUCCESS, (
-            f"Planning failed with error code {result.error_code.val}"
+            f'Planning failed with error code {result.error_code.val}'
         )

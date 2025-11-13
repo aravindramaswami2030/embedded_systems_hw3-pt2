@@ -30,6 +30,7 @@ class RobotState:
         Args:
         ----
         msg (JointState): Joint states of the robotic system
+
         """
         self.current_joint_state = msg
 
@@ -43,9 +44,11 @@ class RobotState:
         ----
         ee_tf (str): End-effector tf frame
         frame (str): Reference frame
-        Returns:
+
+        Returns
         -------
         PoseStamped: End-effector pose
+
         """
         robot_state = MoveItRobotState()
         robot_state.joint_state = self.current_joint_state
@@ -67,9 +70,11 @@ class RobotState:
         ----
         fk_link_names (list of str): Link names to compute FK
         joint_state (JointState): Joint states of robot
-        Returns:
+
+        Returns
         -------
         solution_fk: Forward Kinematics solution
+
         """
         if joint_state is None:
             joint_state = self.current_joint_state
@@ -91,9 +96,11 @@ class RobotState:
         ik_link_name (str): Name of the link to compute IK for
         group_name (str): Name of group of links and joints
         joint_state (JointState): Joint states of robot
-        Returns:
+
+        Returns
         -------
         solution_ik: Inverse Kinematics solution
+
         """
         if joint_state is None:
             joint_state = self.current_joint_state

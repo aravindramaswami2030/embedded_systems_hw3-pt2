@@ -176,6 +176,7 @@ class Test(Node):
             response.success = True
             response.message = f'Cartesian plan successful with fraction \
                             {plan_result.fraction:.2f}'
+
             self.get_logger().info(response.message)
         else:
             response.success = False
