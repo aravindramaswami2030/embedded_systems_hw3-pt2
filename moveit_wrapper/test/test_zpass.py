@@ -75,6 +75,7 @@ class TestPosition(unittest.TestCase):
     def tearDown(self):
         """Run after every test."""
         self.node.destroy_node()
+###################### Begin Citation [1] ###################### # noqa: E26
 
     def _await(self, coro):
         """Run a coroutine using the ROS global executor."""
@@ -82,6 +83,7 @@ class TestPosition(unittest.TestCase):
         future = ex.create_task(coro)
         rclpy.spin_until_future_complete(self.node, future, executor=ex)
         return future.result()
+###################### End Citation [1] ###################### # noqa: E26
 
     def test_pose_achieved(self):
         """Test that the pose is achieved."""
