@@ -24,7 +24,7 @@ This package allows you to pick up an object and place it at a different locatio
 
 2. To start the task:
 
-    `ros2 service call /execute_activity example_interfaces/srv/Trigger`
+    `ros2 service call /pick  example_interfaces/srv/Trigger`
 
 Note:
 The initial pose of the object and its destination can be modified. Same applied to the obstacle. Their definition lives under config/myscene.yaml
