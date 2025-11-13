@@ -1,4 +1,4 @@
-"""Node to perform pick and place operations using MoveIt"""
+"""Node to perform pick and place operations using MoveIt."""
 
 from example_interfaces.srv import Trigger
 
@@ -40,8 +40,8 @@ class PickNode(Node):
         self.get_logger().info('PickNode initialized, service /pick ready.')
 
         self.declare_parameter('scene_file', '')
-        self.scene_path = self.get_parameter('scene_file') \
-        .get_parameter_value().string_value
+        self.scene_path = self.get_parameter('scene_file').get_parameter_value
+        ().string_value
 
         self.get_logger().info(f'Using scene file: {self.scene_path}')
 
